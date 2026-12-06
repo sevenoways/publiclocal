@@ -2,7 +2,7 @@
   "name": "publiclocal",
   "displayName": "PublicLocal: share localhost",
   "description": "Share a local port as a public HTTPS link in one click. Open-source ngrok alternative with webhook replay, password links and GitHub sign-in.",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "publisher": "sevenoways",
   "license": "MIT",
   "icon": "images/icon.png",
