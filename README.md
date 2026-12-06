@@ -37,6 +37,11 @@ Share a dev server, test webhooks (Stripe, GitHub, Slack), demo to a client, rea
 - **Edge rules**: `--header "X-Env: staging"`, `--rewrite /api=/v2/api`, `--block /admin/*`
 - **Profiles**: `--profile demo` takes flags from a `publiclocal.json` your team can commit
 - **Request diff** in the inspector: compare two requests line by line
+- **Teams**: `login --teams` then `--team acme` shares a link with your GitHub organisation; members list, extend and take it over
+- **Notifications and schedules**: `--notify` (Slack, Discord, any webhook) for up, first visitor, expiring and down; `--from 09:00 --until 17:00`
+- **UDP tunnels** (`publiclocal udp 51820`) for game servers, WireGuard and DNS, and **HTTPS local targets** (`publiclocal http https://localhost:8443`)
+- **Browser extension** sharing the current localhost tab through `publiclocal agent`, and a **Docker Compose sidecar** ([docs](docs/docker-compose.md))
+- **Recipes** for Stripe, Shopify, Twilio, Supabase, Django and Rails at [publiclocal.app/recipes](https://publiclocal.app/recipes); a public [status page](https://publiclocal.app/status)
 - **Your own domain, free**: `publiclocal domains add demo.yourco.com`, two DNS records, then `--domain demo.yourco.com`; certificates are automatic
 - **VS Code extension** with a Share button, and a **GitHub Action** (`uses: sevenoways/publiclocal/action@v1`) for webhook tests and PR preview links in CI
 - **Webhook signature checks**: `--verify stripe:whsec_...` (also `github`, `slack`, `shopify`) marks every webhook ✓ or ✗; `--verify-strict` refuses bad ones
@@ -125,6 +130,9 @@ publiclocal http --password anna:pw1,bob:pw2 3000   # named users
 publiclocal http --header "X-Env: staging" --block "/admin/*" 3000
 publiclocal http --profile demo            # flags from publiclocal.json
 publiclocal domains add demo.example.com   # then: publiclocal http --domain demo.example.com 3000
+publiclocal http --team acme --notify https://hooks.slack.com/... 3000
+publiclocal http --from 09:00 --until 17:00 3000   # opens and closes on time
+publiclocal udp 51820                      # udp://tunnel.example.com:1xxxx
 publiclocal tcp 22                         # tcp://tunnel.example.com:1xxxx
 publiclocal tcp --remote-port 15432 5432   # fixed public port
 ```
@@ -142,6 +150,8 @@ publiclocal tcp --remote-port 15432 5432   # fixed public port
 | Go | `go install github.com/sevenoways/publiclocal/cmd/publiclocal@latest` |
 | VS Code | [PublicLocal: share localhost](https://marketplace.visualstudio.com/items?itemName=sevenoways.publiclocal) |
 | GitHub Actions | [`sevenoways/publiclocal/action@v1`](action/README.md) |
+| Browser | [extension](browser-extension/README.md) for Chrome, Edge, Brave and Firefox |
+| Docker Compose | [sidecar service](docs/docker-compose.md) |
 
 ## Use it from AI assistants (MCP)
 

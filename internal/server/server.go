@@ -138,6 +138,8 @@ type Server struct {
 	customCerts *autocert.Manager        // certificates for custom domains
 	domains     map[string]*customDomain // custom names, by host; guarded by mu
 	verifyLimit *rateLimiter             // domain verifications per account
+	started     time.Time
+	totals      struct{ links, requests, bytes atomic.Int64 } // lifetime, for the public status page
 	certFailMu  sync.Mutex
 	certFail    map[string]time.Time // custom names whose last issuance failed, until when
 	scheme      string               // public scheme for HTTP tunnel URLs
@@ -201,6 +203,8 @@ var errLocalDown = errors.New("local service unavailable")
 func (rt *route) record(r *http.Request, status int, n int64, d time.Duration) {
 	rt.requests.Add(1)
 	rt.bytes.Add(n)
+	rt.sess.srv.totals.requests.Add(1)
+	rt.sess.srv.totals.bytes.Add(n)
 	key := ipKey(r.RemoteAddr)
 	rt.vmu.Lock()
 	if rt.visitors == nil {
@@ -288,6 +292,7 @@ func New(cfg Config) *Server {
 		flags:        map[string]*Flag{},
 	}
 	s.connLimit = newRateLimiter(cfg.ConnectsPerMinute)
+	s.started = time.Now()
 	s.loginLimit = newRateLimiter(cfg.LoginsPerMinute)
 	s.verifyLimit = newRateLimiter(verifiesPerMinute)
 	s.loadState()
@@ -489,6 +494,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch host {
 	case s.cfg.Domain:
 		if s.serveAccountAPI(w, r) {
+			return
+		}
+		if r.URL.Path == "/status" || r.URL.Path == "/status.json" {
+			s.serverStatus(w, r)
 			return
 		}
 		if s.cfg.SiteDir != "" {
@@ -772,6 +781,8 @@ func (sess *session) setup(h proto.Hello) ([]proto.TunnelInfo, error) {
 			infos[i], err = sess.addHTTP(i, t)
 		case proto.TypeTCP:
 			infos[i], err = sess.addTCP(i, t.RemotePort)
+		case proto.TypeUDP:
+			infos[i], err = sess.addUDP(i, t.RemotePort)
 		default:
 			err = fmt.Errorf("unknown tunnel type %q", t.Type)
 		}
@@ -860,7 +871,17 @@ func (sess *session) addHTTP(idx int, t proto.TunnelReq) (proto.TunnelInfo, erro
 		res = nil
 	}
 	claimOK := res != nil && claim != "" && secretMatches(claim, res.ClaimHash)
-	owner := res != nil && res.Account != "" && res.Account == sess.account
+	owner := res != nil && res.Account != "" && (res.Account == sess.account || (res.Team != "" && s.inTeam(sess.account, res.Team)))
+	team := strings.ToLower(strings.TrimPrefix(t.Team, "@"))
+	if team != "" && !s.inTeam(sess.account, team) {
+		return proto.TunnelInfo{}, fmt.Errorf("you are not a member of %s, or your sign-in is older than a week; run publiclocal login --teams", team)
+	}
+	if res != nil && owner && res.Account != sess.account {
+		if team != "" && team != res.Team {
+			return proto.TunnelInfo{}, fmt.Errorf("link %q belongs to team %s; only its owner can move it", sub, res.Team)
+		}
+		s.log.Info("team link taken over", "sub", sub, "team", res.Team, "from", res.Account, "by", sess.account)
+	}
 	if res != nil && !claimOK && !owner {
 		res = nil
 	}
@@ -881,6 +902,9 @@ func (sess *session) addHTTP(idx int, t proto.TunnelReq) (proto.TunnelInfo, erro
 		}
 		if res.Account == "" && sess.account != "" {
 			res.Account = sess.account
+		}
+		if team != "" {
+			res.Team = team
 		}
 		if !claimOK { // taken back by name: issue a fresh claim for reconnects
 			claim = newSecret()
@@ -906,7 +930,7 @@ func (sess *session) addHTTP(idx int, t proto.TunnelReq) (proto.TunnelInfo, erro
 			return proto.TunnelInfo{}, fmt.Errorf("subdomain %q is in use", sub)
 		}
 		claim = newSecret()
-		res = &reservation{Sub: sub, ClaimHash: hashSecret(claim), Account: sess.account, IP: sess.ip, IPKey: sess.ipKey, Created: now}
+		res = &reservation{Sub: sub, ClaimHash: hashSecret(claim), Account: sess.account, Team: team, IP: sess.ip, IPKey: sess.ipKey, Created: now}
 		age := s.cfg.MaxTunnelAge
 		if sess.account != "" {
 			age = s.cfg.AccountTunnelAge
@@ -922,6 +946,7 @@ func (sess *session) addHTTP(idx int, t proto.TunnelReq) (proto.TunnelInfo, erro
 		s.reservations[sub] = res
 		s.scheduleExpiry(res)
 		sess.newSubs = append(sess.newSubs, sub)
+		s.totals.links.Add(1)
 	}
 	s.hosts[sub] = rt
 	sess.subs = append(sess.subs, sub)

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PublicLocal</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1d2330; --muted:#5b6475; --line:#e2e5ea; --accent:#2557e8; --ok:#157a3c; --bad:#b42318 }
+  @media (prefers-color-scheme: dark) { :root { --bg:#171b23; --fg:#e7eaf0; --muted:#9aa3b2; --line:#2a303b; --accent:#5b8cff; --ok:#4ccf7f; --bad:#ff7a6e } }
+  body { width:340px; margin:0; padding:14px; background:var(--bg); color:var(--fg); font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif }
+  h1 { font-size:14px; margin:0 0 10px; display:flex; align-items:center; gap:8px } h1 img { width:18px; height:18px }
+  .box { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px }
+  .muted { color:var(--muted) } .err { color:var(--bad) } .ok { color:var(--ok) }
+  button { font:inherit; font-weight:600; padding:7px 12px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer }
+  button.quiet { background:transparent; color:var(--fg); border-color:var(--line) } button:disabled { opacity:.5; cursor:default }
+  input, select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); width:100% }
+  .row { display:flex; gap:6px; align-items:center; margin-top:8px } .row > * { flex:1 } .row button { flex:0 0 auto }
+  .link { font-family:ui-monospace,Consolas,monospace; word-break:break-all }
+  .tunnel { display:flex; gap:6px; align-items:center; padding:6px 0; border-top:1px solid var(--line) } .tunnel:first-child { border-top:0 }
+  .tunnel .link { flex:1 } .tunnel button { padding:4px 8px; font-size:12px }
+  a { color:var(--accent) }
+</style></head>
+<body>
+<h1><img src="icons/48.png" alt="">PublicLocal</h1>
+<div id="setup" class="box" hidden>
+  <div id="setupmsg"></div>
+  <div class="row"><button id="opensettings" class="quiet">Settings</button><button id="retry" class="quiet">Retry</button></div>
+</div>
+<div id="share" class="box" hidden>
+  <div id="tabinfo" class="muted"></div>
+  <div class="row"><input id="port" type="number" min="1" max="65535" placeholder="port"><select id="who"><option value="">Anyone with the link</option><option value="password">Password</option></select></div>
+  <div class="row" id="pwrow" hidden><input id="pw" type="password" placeholder="password visitors must enter"></div>
+  <div class="row"><select id="expires"><option value="">Default lifetime</option><option value="30m">30 minutes</option><option value="2h">2 hours</option><option value="8h">8 hours</option></select><button id="go">Share</button></div>
+  <div id="msg" class="muted"></div>
+</div>
+<div id="list" class="box" hidden></div>
+<div class="muted">Needs <code>publiclocal agent</code> running. <a href="https://publiclocal.app/docs.html#extension" target="_blank" rel="noopener">Help</a></div>
+<script src="popup.js"></script>
+</body></html>

@@ -42,6 +42,8 @@ type tunnelOpts struct {
 	headers, rewrites       *listFlag
 	blocks                  *listFlag
 	profile                 *string
+	from, until, notify     *string
+	team                    *string
 	remotePort, maxVisits   *int
 	expires                 *time.Duration
 	debug                   *bool
@@ -66,7 +68,10 @@ func tunnelFlags(kind string) (*flag.FlagSet, *tunnelOpts) {
 	o.debug = fs.Bool("debug", false, "verbose logging")
 	o.open = fs.Bool("open", false, "open the link in your browser once it is ready")
 	o.copy = fs.Bool("copy", false, "copy the link to the clipboard once it is ready")
-	if kind == proto.TypeTCP {
+	o.notify = fs.String("notify", os.Getenv("PUBLICLOCAL_NOTIFY"), "webhook URL (Slack, Discord or any) told when the link is up, gets its first visitor, is about to expire and goes down (env PUBLICLOCAL_NOTIFY)")
+	o.from = fs.String("from", "", "wait and open the link at this time, e.g. 09:00")
+	o.until = fs.String("until", "", "close the link at this time, e.g. 17:00 or 2026-12-24 09:00")
+	if kind == proto.TypeTCP || kind == proto.TypeUDP {
 		o.remotePort = fs.Int("remote-port", 0, "requested public port")
 		return fs, o
 	}
@@ -93,6 +98,7 @@ func tunnelFlags(kind string) (*flag.FlagSet, *tunnelOpts) {
 	fs.Var(o.headers, "header", "add a header to every request, e.g. \"X-Env: staging\" (repeatable)")
 	fs.Var(o.rewrites, "rewrite", "change a path prefix before it reaches your app, e.g. /api=/v2/api (repeatable)")
 	fs.Var(o.blocks, "block", "answer this path with 403, e.g. /admin or /admin/* (repeatable)")
+	o.team = fs.String("team", "", "share the link with a GitHub organisation you belong to, e.g. acme (sign in with login --teams)")
 	o.domain = fs.String("domain", "", "serve the link on your own verified name too, e.g. demo.example.com (see publiclocal domains)")
 	o.live = fs.Bool("live", false, "print a private link where teammates can watch requests arrive live")
 	return fs, o
@@ -118,9 +124,9 @@ func runClient(ctx context.Context, kind string, args []string) error {
 	fs, o := tunnelFlags(kind)
 	fs.Usage = func() {
 		if kind == proto.TypeHTTP {
-			fmt.Fprintf(fs.Output(), "Usage: publiclocal http [flags] <port|host:port> [more ports...]\n")
+			fmt.Fprintf(fs.Output(), "Usage: publiclocal http [flags] <port|host:port|https://host:port> [more ports...]\n")
 		} else {
-			fmt.Fprintf(fs.Output(), "Usage: publiclocal tcp [flags] <port|host:port>\n")
+			fmt.Fprintf(fs.Output(), "Usage: publiclocal %s [flags] <port|host:port>\n", kind)
 		}
 		fs.PrintDefaults()
 	}
@@ -129,7 +135,7 @@ func runClient(ctx context.Context, kind string, args []string) error {
 		return err
 	}
 	fs.Parse(args)
-	if fs.NArg() < 1 || (kind == proto.TypeTCP && fs.NArg() != 1) {
+	if fs.NArg() < 1 || (kind != proto.TypeHTTP && fs.NArg() != 1) {
 		fs.Usage()
 		os.Exit(2)
 	}
@@ -137,6 +143,10 @@ func runClient(ctx context.Context, kind string, args []string) error {
 	for _, a := range fs.Args() {
 		if _, err := strconv.Atoi(a); err == nil {
 			a = "127.0.0.1:" + a
+		} else if kind == proto.TypeHTTP {
+			if _, err := client.LocalTarget(a); err != nil {
+				return err
+			}
 		}
 		locals = append(locals, a)
 	}
@@ -164,6 +174,9 @@ func runTunnel(ctx context.Context, o *tunnelOpts, locals []string) error {
 			t.HostHeader, t.AllowIPs, t.AllowGitHub = *o.hostHeader, splitList(*o.allowIP), splitList(*o.allowGitHub)
 			if o.domain != nil && len(locals) == 1 {
 				t.Domain = *o.domain
+			}
+			if o.team != nil {
+				t.Team = *o.team
 			}
 			if len(locals) == 1 {
 				t.Subdomain = *o.sub
@@ -195,6 +208,47 @@ func runTunnel(ctx context.Context, o *tunnelOpts, locals []string) error {
 	}
 	var mu sync.Mutex
 	var links []string
+	var notify *notifier
+	if *o.notify != "" {
+		if notify, err = newNotifier(*o.notify); err != nil {
+			return err
+		}
+	}
+	// Scheduled links: wait for --from, and stop at --until.
+	now := time.Now()
+	if *o.from != "" {
+		at, err := parseWhen(*o.from, now)
+		if err != nil {
+			return fmt.Errorf("--from %v", err)
+		}
+		fmt.Printf("Waiting until %s to open the link (Ctrl+C to stop)\n", at.Format("Mon 2 Jan 15:04"))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Until(at)):
+		}
+	}
+	if *o.until != "" {
+		at, err := parseWhen(*o.until, time.Now())
+		if err != nil {
+			return fmt.Errorf("--until %v", err)
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, at)
+		defer cancel()
+		for i := range tunnels { // the server shows the same end time
+			if d := time.Until(at); tunnels[i].MaxAge == 0 || d < tunnels[i].MaxAge {
+				tunnels[i].MaxAge = d
+			}
+		}
+		fmt.Printf("Link closes at %s\n", at.Format("Mon 2 Jan 15:04"))
+	}
+	defer func() {
+		if notify != nil && len(links) > 0 {
+			notify.post("down", links[0], locals[0], "🔴 "+links[0]+" is no longer shared")
+			time.Sleep(time.Second) // let the last webhook go out
+		}
+	}()
 	inspectURL := ""
 	if o.kind == proto.TypeHTTP && *o.inspect != "" {
 		ln, err := net.Listen("tcp", *o.inspect)
@@ -237,6 +291,14 @@ func runTunnel(ctx context.Context, o *tunnelOpts, locals []string) error {
 			CaptureBody: captureBytes(inspectURL != ""),
 			OnRequest: func(c client.Captured) {
 				store.Add(c)
+				if notify != nil && !strings.HasPrefix(c.Path, "/.publiclocal/") {
+					mu.Lock()
+					l := append([]string(nil), links...)
+					mu.Unlock()
+					if c.Tunnel < len(l) {
+						notify.event("first-visitor", l[c.Tunnel], c.Local, "👀 First visitor on "+l[c.Tunnel]+" from "+c.Remote, true)
+					}
+				}
 				if !*o.quiet {
 					fmt.Printf("%s  %-6s %-40s %d  %4d ms  %s%s\n", c.Time.Format("15:04:05"), c.Method, clip(c.Path, 40), c.Status, c.Duration.Milliseconds(), visitorName(c), requestTags(c))
 				}
@@ -259,6 +321,10 @@ func runTunnel(ctx context.Context, o *tunnelOpts, locals []string) error {
 				links = urls
 				mu.Unlock()
 				for i, info := range infos {
+					if notify != nil {
+						notify.event("up", info.URL, locals[i], "🟢 "+info.URL+" → "+locals[i]+" is live", true)
+						notify.expiryWarning(ctx, info.URL, info.Expires)
+					}
 					if info.Type == proto.TypeHTTP && info.Claim != "" {
 						saveLink(linkKey(srv, locals[i]), storedLink{Name: info.Name, Claim: info.Claim, Expires: info.Expires})
 					}

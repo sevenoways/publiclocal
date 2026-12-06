@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -87,8 +89,31 @@ type httpTunnel struct {
 	srv *http.Server
 }
 
+// LocalTarget reads an HTTP tunnel's local address: "host:port", or a URL
+// such as https://localhost:8443 for apps that only speak TLS.
+func LocalTarget(local string) (*url.URL, error) {
+	if !strings.Contains(local, "://") {
+		return &url.URL{Scheme: "http", Host: local}, nil
+	}
+	u, err := url.Parse(local)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("local address %q: use a port, host:port, or http(s)://host:port", local)
+	}
+	if u.Port() == "" {
+		if u.Scheme == "https" {
+			u.Host += ":443"
+		} else {
+			u.Host += ":80"
+		}
+	}
+	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(u.Path, "/")}, nil
+}
+
 func newHTTPTunnel(idx int, t Tunnel, cfg Config) *httpTunnel {
-	target := &url.URL{Scheme: "http", Host: t.Local}
+	target, err := LocalTarget(t.Local)
+	if err != nil {
+		target = &url.URL{Scheme: "http", Host: t.Local}
+	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
@@ -110,6 +135,14 @@ func newHTTPTunnel(idx int, t Tunnel, cfg Config) *httpTunnel {
 			w.Header().Set("PublicLocal-Error", "local-unavailable") // the server shows its own page for this
 			http.Error(w, "publiclocal: local service unavailable", http.StatusBadGateway)
 		},
+	}
+	if target.Scheme == "https" {
+		// Development servers use self-signed certificates; on this machine
+		// that is fine. Anything else must present a valid certificate.
+		host := target.Hostname()
+		ip := net.ParseIP(host)
+		loopback := host == "localhost" || (ip != nil && ip.IsLoopback())
+		proxy.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: loopback, ServerName: host}, ForceAttemptHTTP2: false}
 	}
 	if cfg.CORS || cfg.Feedback {
 		proxy.ModifyResponse = func(resp *http.Response) error {

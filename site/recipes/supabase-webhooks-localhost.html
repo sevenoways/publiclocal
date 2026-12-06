@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supabase database webhooks and auth hooks on localhost – PublicLocal</title>
+<meta name="description" content="Send Supabase database webhooks and auth hooks to your local server through a public HTTPS link, and replay them while you build.">
+<link rel="canonical" href="https://publiclocal.app/recipes/supabase-webhooks-localhost">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Supabase database webhooks and auth hooks on localhost">
+<meta property="og:description" content="Send Supabase database webhooks and auth hooks to your local server through a public HTTPS link, and replay them while you build.">
+<meta property="og:url" content="https://publiclocal.app/recipes/supabase-webhooks-localhost">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="https://sevenlytics.com/api/script.js?siteId=6fd9158ea898" defer></script>
+<script src="/analytics.js"></script>
+<script type="application/ld+json">
+[{"@context":"https://schema.org","@type":"HowTo","name":"Supabase database webhooks and auth hooks on localhost","description":"Send Supabase database webhooks and auth hooks to your local server through a public HTTPS link, and replay them while you build.","url":"https://publiclocal.app/recipes/supabase-webhooks-localhost","dateModified":"2026-12-06","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"},"tool":[{"@type":"HowToTool","name":"PublicLocal"}],"step":[{"@type":"HowToStep","name":"Start the tunnel","text":"Named users (name:password) keep strangers out. Supabase sends the credentials when you put them in the webhook URL or in a header, and your app sees the user name in X-Forwarded-User."},{"@type":"HowToStep","name":"Create the database webhook","text":"In the Supabase dashboard open Database \u2192 Webhooks \u2192 Create, choose the table and events (insert, update, delete), and set the URL. Or add an Authorization: Basic \u2026 header instead of credentials in the URL."},{"@type":"HowToStep","name":"Change a row","text":"Run it in the SQL editor. The webhook arrives with type, table, record and old_record; inspect it at localhost:4040."},{"@type":"HowToStep","name":"Replay while you iterate","text":"Replay the payload against your handler instead of inserting rows again. publiclocal catch records events before the handler exists."}]},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can I use this for Supabase Edge Functions calling my server?","acceptedAnswer":{"@type":"Answer","text":"Yes, any outbound call from a function to your link works the same way."}},{"@type":"Question","name":"How long does the link last?","acceptedAnswer":{"@type":"Answer","text":"24 hours anonymously, 7 days signed in, and it is the same address again after a restart until then."}},{"@type":"Question","name":"The webhook never fires","acceptedAnswer":{"@type":"Answer","text":"Database webhooks are per project and need the pg_net extension; check Database \u2192 Webhooks shows the trigger and that the events include the one you ran."}},{"@type":"Question","name":"401 from the tunnel","acceptedAnswer":{"@type":"Answer","text":"The password gate is working. Put the credentials in the URL or an Authorization header exactly as configured; the server strips them before your app sees the request."}},{"@type":"Question","name":"Local Supabase (supabase start) cannot reach my link","acceptedAnswer":{"@type":"Answer","text":"It can: the link is public. Make sure the webhook URL uses https:// and the link name, not localhost."}}]}]
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/ngrok-alternative">vs ngrok</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <p class="crumbs"><a href="/recipes">Recipes</a> › Supabase</p>
+  <h1>Supabase database webhooks and auth hooks on localhost</h1>
+  <p class="lead">Supabase database webhooks and auth hooks call an HTTP endpoint whenever a row changes or a user signs up. With PublicLocal the endpoint can be the server on your laptop, so you develop the handler with real payloads and replay them freely. <span class="updated">Updated 6 December 2026</span></p>
+  <h2>1. Start the tunnel</h2>
+<pre class="block">publiclocal http --password hook:S3CRET 3000</pre>
+  <p>Named users (<code>name:password</code>) keep strangers out. Supabase sends the credentials when you put them in the webhook URL or in a header, and your app sees the user name in <code>X-Forwarded-User</code>.</p>
+  <h2>2. Create the database webhook</h2>
+<pre class="block">https://hook:S3CRET@k7xq2m.publiclocal.app/hooks/orders</pre>
+  <p>In the Supabase dashboard open <em>Database → Webhooks → Create</em>, choose the table and events (insert, update, delete), and set the URL. Or add an <code>Authorization: Basic …</code> header instead of credentials in the URL.</p>
+  <h2>3. Change a row</h2>
+<pre class="block">insert into orders (total) values (12.50);</pre>
+  <p>Run it in the SQL editor. The webhook arrives with <code>type</code>, <code>table</code>, <code>record</code> and <code>old_record</code>; inspect it at <code>localhost:4040</code>.</p>
+  <h2>4. Replay while you iterate</h2>
+<pre class="block">publiclocal replay --to 3000 --last 1</pre>
+  <p>Replay the payload against your handler instead of inserting rows again. <code>publiclocal catch</code> records events before the handler exists.</p>
+  <h2>When it does not work</h2>
+  <ul><li><strong>The webhook never fires.</strong> Database webhooks are per project and need the <code>pg_net</code> extension; check <em>Database → Webhooks</em> shows the trigger and that the events include the one you ran.</li><li><strong>401 from the tunnel.</strong> The password gate is working. Put the credentials in the URL or an Authorization header exactly as configured; the server strips them before your app sees the request.</li><li><strong>Local Supabase (supabase start) cannot reach my link.</strong> It can: the link is public. Make sure the webhook URL uses <code>https://</code> and the link name, not <code>localhost</code>.</li></ul>
+  <h2>Questions</h2>
+  <h3>Can I use this for Supabase Edge Functions calling my server?</h3>
+  <p>Yes, any outbound call from a function to your link works the same way.</p>
+  <h3>How long does the link last?</h3>
+  <p>24 hours anonymously, 7 days signed in, and it is the same address again after a restart until then.</p>
+  <p>Not installed yet? <code>curl -fsSL https://publiclocal.app/install.sh | sh</code> (or <code>irm https://publiclocal.app/install.ps1 | iex</code> on Windows). Everything above also works on <a href="/docs#self-host">your own server</a>. More: <a href="/recipes">all recipes</a>, <a href="/docs">documentation</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

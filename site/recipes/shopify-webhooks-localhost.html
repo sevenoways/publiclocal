@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receive Shopify webhooks on localhost – PublicLocal</title>
+<meta name="description" content="Point Shopify webhooks and app URLs at your laptop with a public HTTPS link, verify the HMAC and replay orders while you develop an app.">
+<link rel="canonical" href="https://publiclocal.app/recipes/shopify-webhooks-localhost">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Receive Shopify webhooks on localhost">
+<meta property="og:description" content="Point Shopify webhooks and app URLs at your laptop with a public HTTPS link, verify the HMAC and replay orders while you develop an app.">
+<meta property="og:url" content="https://publiclocal.app/recipes/shopify-webhooks-localhost">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="https://sevenlytics.com/api/script.js?siteId=6fd9158ea898" defer></script>
+<script src="/analytics.js"></script>
+<script type="application/ld+json">
+[{"@context":"https://schema.org","@type":"HowTo","name":"Receive Shopify webhooks on localhost","description":"Point Shopify webhooks and app URLs at your laptop with a public HTTPS link, verify the HMAC and replay orders while you develop an app.","url":"https://publiclocal.app/recipes/shopify-webhooks-localhost","dateModified":"2026-12-06","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"},"tool":[{"@type":"HowToTool","name":"PublicLocal"}],"step":[{"@type":"HowToStep","name":"Start the tunnel","text":"The API secret key from your app's settings signs webhooks; --verify marks each one \u2713 or \u2717. --host-header localhost keeps frameworks that check the Host header happy."},{"@type":"HowToStep","name":"Set the app URL and redirect","text":"In the Partner Dashboard set the App URL to your link and add https://k7xq2m.publiclocal.app/auth/callback (or your framework's path) to the allowed redirection URLs. With the Shopify CLI, pass --tunnel-url https://k7xq2m.publiclocal.app:443."},{"@type":"HowToStep","name":"Subscribe to webhooks","text":"Register the topics in your app's configuration or through the Admin API. Shopify sends a test delivery you can inspect at localhost:4040."},{"@type":"HowToStep","name":"Replay an order","text":"Pick the order webhook in the inspector and replay it against your app as often as needed; Shopify's own retries happen only on failures."}]},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is the free server enough for app review?","acceptedAnswer":{"@type":"Answer","text":"For development, yes. For a reviewable staging app use a signed-in 7-day link or your own domain so the URL stays stable."}},{"@type":"Question","name":"Does PublicLocal store my orders?","acceptedAnswer":{"@type":"Answer","text":"The server forwards and does not keep bodies. The inspector on your machine keeps the last 500 requests in memory; publiclocal catch writes to a local file you control."}},{"@type":"Question","name":"HMAC verification fails","acceptedAnswer":{"@type":"Answer","text":"Verify the raw request body, not a parsed and re-serialised one, and use the API secret key, not the API key."}},{"@type":"Question","name":"Shopify rejects the app URL","acceptedAnswer":{"@type":"Answer","text":"It must be HTTPS with no port other than 443 and no trailing path mistakes. Your PublicLocal link already is; check for a stray trailing slash in redirect URLs."}},{"@type":"Question","name":"The embedded app shows a blank page","acceptedAnswer":{"@type":"Answer","text":"Your framework may refuse the Host header. Add --host-header localhost or allow the public hostname in its configuration."}}]}]
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/ngrok-alternative">vs ngrok</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <p class="crumbs"><a href="/recipes">Recipes</a> › Shopify</p>
+  <h1>Receive Shopify webhooks on localhost</h1>
+  <p class="lead">Shopify apps need a public HTTPS URL for the app itself and for webhooks. PublicLocal provides one in a single command, verifies the HMAC header on every webhook, and replays orders so you can fix a handler without placing new test orders. <span class="updated">Updated 6 December 2026</span></p>
+  <h2>1. Start the tunnel</h2>
+<pre class="block">publiclocal http --verify shopify:YOUR_API_SECRET --host-header localhost 3000</pre>
+  <p>The API secret key from your app's settings signs webhooks; <code>--verify</code> marks each one ✓ or ✗. <code>--host-header localhost</code> keeps frameworks that check the Host header happy.</p>
+  <h2>2. Set the app URL and redirect</h2>
+<pre class="block">https://k7xq2m.publiclocal.app</pre>
+  <p>In the Partner Dashboard set the <em>App URL</em> to your link and add <code>https://k7xq2m.publiclocal.app/auth/callback</code> (or your framework's path) to the allowed redirection URLs. With the Shopify CLI, pass <code>--tunnel-url https://k7xq2m.publiclocal.app:443</code>.</p>
+  <h2>3. Subscribe to webhooks</h2>
+<pre class="block">orders/create → https://k7xq2m.publiclocal.app/webhooks/orders</pre>
+  <p>Register the topics in your app's configuration or through the Admin API. Shopify sends a test delivery you can inspect at <code>localhost:4040</code>.</p>
+  <h2>4. Replay an order</h2>
+<pre class="block">publiclocal replay --to 3000 --id 4</pre>
+  <p>Pick the order webhook in the inspector and replay it against your app as often as needed; Shopify's own retries happen only on failures.</p>
+  <h2>When it does not work</h2>
+  <ul><li><strong>HMAC verification fails.</strong> Verify the raw request body, not a parsed and re-serialised one, and use the API secret key, not the API key.</li><li><strong>Shopify rejects the app URL.</strong> It must be HTTPS with no port other than 443 and no trailing path mistakes. Your PublicLocal link already is; check for a stray trailing slash in redirect URLs.</li><li><strong>The embedded app shows a blank page.</strong> Your framework may refuse the Host header. Add <code>--host-header localhost</code> or allow the public hostname in its configuration.</li></ul>
+  <h2>Questions</h2>
+  <h3>Is the free server enough for app review?</h3>
+  <p>For development, yes. For a reviewable staging app use a signed-in 7-day link or your own domain so the URL stays stable.</p>
+  <h3>Does PublicLocal store my orders?</h3>
+  <p>The server forwards and does not keep bodies. The inspector on your machine keeps the last 500 requests in memory; <code>publiclocal catch</code> writes to a local file you control.</p>
+  <p>Not installed yet? <code>curl -fsSL https://publiclocal.app/install.sh | sh</code> (or <code>irm https://publiclocal.app/install.ps1 | iex</code> on Windows). Everything above also works on <a href="/docs#self-host">your own server</a>. More: <a href="/recipes">all recipes</a>, <a href="/docs">documentation</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

@@ -177,3 +177,7 @@ footer .fine { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--
 .toc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 0 0 8px; font-size: 15px; }
 .toc a { margin-right: 14px; white-space: nowrap; }
 .updated { color: var(--muted); font-size: 14px; }
+
+/* Recipe pages */
+.crumbs { color: #5b6475; font-size: 14px; margin: 0 0 4px }
+.recipes { list-style: none; padding: 0 } .recipes li { margin: 0 0 16px } .recipes a { font-weight: 600 } .muted { color: #5b6475 }

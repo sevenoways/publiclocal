@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test Stripe webhooks on localhost – PublicLocal</title>
+<meta name="description" content="Receive Stripe webhooks on your laptop with a public HTTPS link, check signatures and replay events while you build the handler.">
+<link rel="canonical" href="https://publiclocal.app/recipes/stripe-webhooks-localhost">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Test Stripe webhooks on localhost">
+<meta property="og:description" content="Receive Stripe webhooks on your laptop with a public HTTPS link, check signatures and replay events while you build the handler.">
+<meta property="og:url" content="https://publiclocal.app/recipes/stripe-webhooks-localhost">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="https://sevenlytics.com/api/script.js?siteId=6fd9158ea898" defer></script>
+<script src="/analytics.js"></script>
+<script type="application/ld+json">
+[{"@context":"https://schema.org","@type":"HowTo","name":"Test Stripe webhooks on localhost","description":"Receive Stripe webhooks on your laptop with a public HTTPS link, check signatures and replay events while you build the handler.","url":"https://publiclocal.app/recipes/stripe-webhooks-localhost","dateModified":"2026-12-06","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"},"tool":[{"@type":"HowToTool","name":"PublicLocal"}],"step":[{"@type":"HowToStep","name":"Start the tunnel with signature checks","text":"Use the signing secret from the endpoint you create in the next step (Stripe shows it as whsec_\u2026). Every event is then marked \u2713 or \u2717 in your terminal, so a failing handler and a wrong secret are never confused. Add --verify-strict to refuse bad signatures before they reach your code."},{"@type":"HowToStep","name":"Add the endpoint in Stripe","text":"In the Stripe Dashboard open Developers \u2192 Webhooks \u2192 Add endpoint, paste your link with your handler's path, and pick the events you need. Stripe's test mode and live mode have separate endpoints and secrets."},{"@type":"HowToStep","name":"Send a test event","text":"With the Stripe CLI, or the Send test event button on the endpoint page. The request shows in your terminal and in the inspector at localhost:4040 with its full body."},{"@type":"HowToStep","name":"Replay while you fix the handler","text":"Select the event in the inspector and press Replay, or use the command. No need to trigger a new payment each time. publiclocal catch records events before your handler even exists."}]},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does the warning page break Stripe?","acceptedAnswer":{"@type":"Answer","text":"No. Only browsers see the warning page; webhooks, APIs and curl go straight to your app."}},{"@type":"Question","name":"Can I keep one URL for the whole team?","acceptedAnswer":{"@type":"Answer","text":"Yes: a signed-in user can attach a custom domain such as hooks.yourco.dev, and --team shares a link with your GitHub organisation."}},{"@type":"Question","name":"Stripe says the endpoint timed out","acceptedAnswer":{"@type":"Answer","text":"Stripe waits a few seconds for a 2xx. Return 200 first and do slow work afterwards, or check the inspector for the status your handler returned."}},{"@type":"Question","name":"Signature check fails","acceptedAnswer":{"@type":"Answer","text":"You are using the secret from a different endpoint or mode (test vs live), or your framework parsed the body before you verified it. Stripe signs the raw bytes; verify those."}},{"@type":"Question","name":"The link changed after a restart","acceptedAnswer":{"@type":"Answer","text":"Links are remembered per port, so publiclocal http 3000 comes back with the same address until it expires. Sign in for 7-day links, or use your own domain with --domain."}}]}]
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/ngrok-alternative">vs ngrok</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <p class="crumbs"><a href="/recipes">Recipes</a> › Stripe</p>
+  <h1>Test Stripe webhooks on localhost</h1>
+  <p class="lead">Stripe can only call a public HTTPS URL. PublicLocal gives your local server one in a single command, checks every event's signature as it arrives, and lets you replay an event against your handler as often as you like. <span class="updated">Updated 6 December 2026</span></p>
+  <h2>1. Start the tunnel with signature checks</h2>
+<pre class="block">publiclocal http --verify stripe:whsec_... 3000</pre>
+  <p>Use the signing secret from the endpoint you create in the next step (Stripe shows it as <code>whsec_…</code>). Every event is then marked ✓ or ✗ in your terminal, so a failing handler and a wrong secret are never confused. Add <code>--verify-strict</code> to refuse bad signatures before they reach your code.</p>
+  <h2>2. Add the endpoint in Stripe</h2>
+<pre class="block">https://k7xq2m.publiclocal.app/webhooks/stripe</pre>
+  <p>In the Stripe Dashboard open <em>Developers → Webhooks → Add endpoint</em>, paste your link with your handler's path, and pick the events you need. Stripe's test mode and live mode have separate endpoints and secrets.</p>
+  <h2>3. Send a test event</h2>
+<pre class="block">stripe trigger payment_intent.succeeded</pre>
+  <p>With the Stripe CLI, or the <em>Send test event</em> button on the endpoint page. The request shows in your terminal and in the inspector at <code>localhost:4040</code> with its full body.</p>
+  <h2>4. Replay while you fix the handler</h2>
+<pre class="block">publiclocal replay --to 3000 --last 1</pre>
+  <p>Select the event in the inspector and press <em>Replay</em>, or use the command. No need to trigger a new payment each time. <code>publiclocal catch</code> records events before your handler even exists.</p>
+  <h2>When it does not work</h2>
+  <ul><li><strong>Stripe says the endpoint timed out.</strong> Stripe waits a few seconds for a 2xx. Return 200 first and do slow work afterwards, or check the inspector for the status your handler returned.</li><li><strong>Signature check fails.</strong> You are using the secret from a different endpoint or mode (test vs live), or your framework parsed the body before you verified it. Stripe signs the raw bytes; verify those.</li><li><strong>The link changed after a restart.</strong> Links are remembered per port, so <code>publiclocal http 3000</code> comes back with the same address until it expires. Sign in for 7-day links, or use your own domain with <code>--domain</code>.</li></ul>
+  <h2>Questions</h2>
+  <h3>Does the warning page break Stripe?</h3>
+  <p>No. Only browsers see the warning page; webhooks, APIs and curl go straight to your app.</p>
+  <h3>Can I keep one URL for the whole team?</h3>
+  <p>Yes: a signed-in user can attach a custom domain such as hooks.yourco.dev, and <code>--team</code> shares a link with your GitHub organisation.</p>
+  <p>Not installed yet? <code>curl -fsSL https://publiclocal.app/install.sh | sh</code> (or <code>irm https://publiclocal.app/install.ps1 | iex</code> on Windows). Everything above also works on <a href="/docs#self-host">your own server</a>. More: <a href="/recipes">all recipes</a>, <a href="/docs">documentation</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

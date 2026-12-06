@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test Twilio SMS and voice webhooks on localhost – PublicLocal</title>
+<meta name="description" content="Give Twilio a public HTTPS URL for your local server so incoming SMS and calls reach the code on your laptop, with request inspection and replay.">
+<link rel="canonical" href="https://publiclocal.app/recipes/twilio-webhooks-localhost">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Test Twilio SMS and voice webhooks on localhost">
+<meta property="og:description" content="Give Twilio a public HTTPS URL for your local server so incoming SMS and calls reach the code on your laptop, with request inspection and replay.">
+<meta property="og:url" content="https://publiclocal.app/recipes/twilio-webhooks-localhost">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="https://sevenlytics.com/api/script.js?siteId=6fd9158ea898" defer></script>
+<script src="/analytics.js"></script>
+<script type="application/ld+json">
+[{"@context":"https://schema.org","@type":"HowTo","name":"Test Twilio SMS and voice webhooks on localhost","description":"Give Twilio a public HTTPS URL for your local server so incoming SMS and calls reach the code on your laptop, with request inspection and replay.","url":"https://publiclocal.app/recipes/twilio-webhooks-localhost","dateModified":"2026-12-06","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"},"tool":[{"@type":"HowToTool","name":"PublicLocal"}],"step":[{"@type":"HowToStep","name":"Start the tunnel","text":"Your handler returns TwiML. The terminal feed shows each request with its status; the inspector at localhost:4040 shows the full form body (From, To, Body and so on)."},{"@type":"HowToStep","name":"Point the phone number at it","text":"In the Twilio Console open your number and set A message comes in (or A call comes in) to your link plus your handler's path, method POST."},{"@type":"HowToStep","name":"Send a text to the number","text":"The request arrives within a second. If your handler errors, Twilio's debugger shows the error and the inspector shows exactly what your code returned."},{"@type":"HowToStep","name":"Replay without texting again","text":"Replay the same inbound message against your handler as you edit it. Twilio's own test credentials cannot do that."}]},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can several developers share one number?","acceptedAnswer":{"@type":"Answer","text":"Give each a link and switch the number's webhook, or use --team to share a stable link within your GitHub organisation."}},{"@type":"Question","name":"Does the browser warning page affect Twilio?","acceptedAnswer":{"@type":"Answer","text":"No. The warning is shown only to browsers; Twilio's requests pass straight through."}},{"@type":"Question","name":"Twilio reports an 11200 HTTP retrieval failure","acceptedAnswer":{"@type":"Answer","text":"Your handler was slow or returned non-TwiML. Check the status and body in the inspector; Twilio needs a 200 with Content-Type: text/xml within about 15 seconds."}},{"@type":"Question","name":"Signature validation fails","acceptedAnswer":{"@type":"Answer","text":"Twilio signs the full URL as it called it. Validate against the public https:// URL (from X-Forwarded-Proto and X-Forwarded-Host), not http://localhost:3000."}},{"@type":"Question","name":"Nothing arrives","acceptedAnswer":{"@type":"Answer","text":"Confirm the number's webhook was saved and that the method matches (Twilio defaults to POST). A quick curl -X POST at your link rules out the tunnel."}}]}]
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/ngrok-alternative">vs ngrok</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <p class="crumbs"><a href="/recipes">Recipes</a> › Twilio</p>
+  <h1>Test Twilio SMS and voice webhooks on localhost</h1>
+  <p class="lead">Twilio calls your webhook for every incoming message or call, and it only accepts public URLs. PublicLocal makes your local TwiML handler reachable in one command and shows every request, including the form fields Twilio sends. <span class="updated">Updated 6 December 2026</span></p>
+  <h2>1. Start the tunnel</h2>
+<pre class="block">publiclocal http 3000</pre>
+  <p>Your handler returns TwiML. The terminal feed shows each request with its status; the inspector at <code>localhost:4040</code> shows the full form body (From, To, Body and so on).</p>
+  <h2>2. Point the phone number at it</h2>
+<pre class="block">https://k7xq2m.publiclocal.app/sms</pre>
+  <p>In the Twilio Console open your number and set <em>A message comes in</em> (or <em>A call comes in</em>) to your link plus your handler's path, method POST.</p>
+  <h2>3. Send a text to the number</h2>
+<pre class="block">12:01:04  POST   /sms   200   41 ms  54.172.60.0</pre>
+  <p>The request arrives within a second. If your handler errors, Twilio's debugger shows the error and the inspector shows exactly what your code returned.</p>
+  <h2>4. Replay without texting again</h2>
+<pre class="block">publiclocal replay --to 3000 --last 1</pre>
+  <p>Replay the same inbound message against your handler as you edit it. Twilio's own test credentials cannot do that.</p>
+  <h2>When it does not work</h2>
+  <ul><li><strong>Twilio reports an 11200 HTTP retrieval failure.</strong> Your handler was slow or returned non-TwiML. Check the status and body in the inspector; Twilio needs a 200 with <code>Content-Type: text/xml</code> within about 15 seconds.</li><li><strong>Signature validation fails.</strong> Twilio signs the full URL as it called it. Validate against the public <code>https://</code> URL (from <code>X-Forwarded-Proto</code> and <code>X-Forwarded-Host</code>), not <code>http://localhost:3000</code>.</li><li><strong>Nothing arrives.</strong> Confirm the number's webhook was saved and that the method matches (Twilio defaults to POST). A quick <code>curl -X POST</code> at your link rules out the tunnel.</li></ul>
+  <h2>Questions</h2>
+  <h3>Can several developers share one number?</h3>
+  <p>Give each a link and switch the number's webhook, or use <code>--team</code> to share a stable link within your GitHub organisation.</p>
+  <h3>Does the browser warning page affect Twilio?</h3>
+  <p>No. The warning is shown only to browsers; Twilio's requests pass straight through.</p>
+  <p>Not installed yet? <code>curl -fsSL https://publiclocal.app/install.sh | sh</code> (or <code>irm https://publiclocal.app/install.ps1 | iex</code> on Windows). Everything above also works on <a href="/docs#self-host">your own server</a>. More: <a href="/recipes">all recipes</a>, <a href="/docs">documentation</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

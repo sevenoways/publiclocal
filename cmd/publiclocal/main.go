@@ -30,11 +30,13 @@ Usage:
   publiclocal catch   [flags]                               a link that records every request (webhook inbox)
   publiclocal replay  --to <port>                           send caught requests to your app
   publiclocal tcp     [flags] <port|host:port>              expose a local TCP service (own server only)
+  publiclocal udp     [flags] <port|host:port>              expose a local UDP service: game servers, WireGuard, DNS (own server only)
   publiclocal login                                        sign in with GitHub for 7-day links
   publiclocal links                                         your links and when they expire
   publiclocal extend  <link>                                give a link another 7 days
   publiclocal domains add|verify|list|remove [host]         use your own domain name for links
   publiclocal profiles                                      saved flag sets from publiclocal.json (--profile NAME)
+  publiclocal agent                                         local service for the browser extension
   publiclocal logout
   publiclocal mcp     [flags]                               MCP server for AI assistants (Claude, Cursor, Codex...)
   publiclocal server  --domain tunnel.example.com [flags]   run your own server
@@ -59,7 +61,7 @@ func main() {
 	switch os.Args[1] {
 	case "server":
 		err = runServer(ctx, os.Args[2:])
-	case "http", "tcp":
+	case "http", "tcp", "udp":
 		err = runClient(ctx, os.Args[1], os.Args[2:])
 	case "share":
 		err = runShare(ctx, os.Args[2:])
@@ -83,6 +85,8 @@ func main() {
 		err = runDomains(os.Args[2:])
 	case "profiles":
 		err = runProfiles(os.Args[2:])
+	case "agent":
+		err = runAgent(ctx, os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println("publiclocal", version)
 	case "help", "-h", "--help":

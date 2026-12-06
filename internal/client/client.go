@@ -34,6 +34,7 @@ type Tunnel struct {
 	AllowIPs    []string      // HTTP only; visitor addresses or CIDR ranges allowed in
 	AllowGitHub []string      // HTTP only; GitHub users, or "@org", who may view the link
 	Domain      string        // HTTP only; a verified custom name to attach, e.g. demo.example.com
+	Team        string        // HTTP only; share the link with this GitHub organisation (signed in with --teams)
 
 	// Claim takes back a link from an earlier run. The server returns it in
 	// TunnelInfo; callers may store it to reuse a link across restarts.
@@ -145,7 +146,7 @@ func runOnce(ctx context.Context, cfg Config) (connected bool, err error) {
 		hello.Tunnels = append(hello.Tunnels, proto.TunnelReq{
 			Type: t.Type, Subdomain: t.Subdomain, RemotePort: t.RemotePort, Claim: t.Claim, Password: t.Password,
 			MaxAge: int64(t.MaxAge / time.Second), MaxVisitors: t.MaxVisitors, Note: t.Note,
-			HostHeader: t.HostHeader, AllowIPs: t.AllowIPs, AllowGitHub: t.AllowGitHub, Domain: t.Domain, Users: t.Users,
+			HostHeader: t.HostHeader, AllowIPs: t.AllowIPs, AllowGitHub: t.AllowGitHub, Domain: t.Domain, Users: t.Users, Team: t.Team,
 		})
 	}
 	ctrl.SetDeadline(time.Now().Add(15 * time.Second))
@@ -217,6 +218,10 @@ func handleStream(st net.Conn, cfg Config, https []*httpTunnel) {
 		return
 	}
 	t := cfg.Tunnels[h.Tunnel]
+	if t.Type == proto.TypeUDP {
+		serveUDPStream(st, t.Local, cfg)
+		return
+	}
 	local, err := net.DialTimeout("tcp", t.Local, 10*time.Second)
 	if err != nil {
 		cfg.Logger.Warn("cannot reach local service", "addr", t.Local, "err", err)

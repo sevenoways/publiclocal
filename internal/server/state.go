@@ -18,6 +18,7 @@ type reservation struct {
 	Sub       string    `json:"sub"`
 	ClaimHash string    `json:"claim_hash"`
 	Account   string    `json:"account,omitempty"` // GitHub login of the owner, if logged in
+	Team      string    `json:"team,omitempty"`    // organisation whose members share this link
 	IP        string    `json:"ip"`                // client address as seen
 	IPKey     string    `json:"ip_key"`            // what limits and bans are keyed on
 	Created   time.Time `json:"created"`
@@ -108,6 +109,8 @@ type account struct {
 	TokenCreated time.Time `json:"token_created,omitzero"`
 	Created      time.Time `json:"created"`
 	Banned       bool      `json:"banned,omitempty"`
+	Orgs         []string  `json:"orgs,omitempty"`        // GitHub organisations, from login --teams
+	OrgsChecked  time.Time `json:"orgs_checked,omitzero"` // when Orgs was read; stale after orgsTTL
 }
 
 // persisted is what the state file holds.
@@ -117,6 +120,14 @@ type persisted struct {
 	Accounts     map[string]*account      `json:"accounts"`
 	History      map[string]*reservation  `json:"history,omitempty"` // expired links, for their status pages
 	Domains      map[string]*customDomain `json:"domains,omitempty"`
+	Totals       *lifetimeTotals          `json:"totals,omitempty"`
+}
+
+// lifetimeTotals are the public status page's counters.
+type lifetimeTotals struct {
+	Links    int64 `json:"links"`
+	Requests int64 `json:"requests"`
+	Bytes    int64 `json:"bytes"`
 }
 
 func (s *Server) loadState() {
@@ -155,6 +166,11 @@ func (s *Server) loadState() {
 	}
 	if p.Domains != nil {
 		s.domains = p.Domains
+	}
+	if p.Totals != nil {
+		s.totals.links.Store(p.Totals.Links)
+		s.totals.requests.Store(p.Totals.Requests)
+		s.totals.bytes.Store(p.Totals.Bytes)
 	}
 	for sub, r := range p.History {
 		if now.Sub(r.Expires) < historyTTL {
@@ -195,7 +211,8 @@ func (s *Server) Flush() {
 
 func (s *Server) writeState() {
 	s.mu.RLock()
-	b, err := json.MarshalIndent(persisted{CookieKey: hex.EncodeToString(s.cookieKey), Reservations: s.reservations, Accounts: s.accounts, History: s.history, Domains: s.domains}, "", "  ")
+	b, err := json.MarshalIndent(persisted{CookieKey: hex.EncodeToString(s.cookieKey), Reservations: s.reservations, Accounts: s.accounts, History: s.history, Domains: s.domains,
+		Totals: &lifetimeTotals{Links: s.totals.links.Load(), Requests: s.totals.requests.Load(), Bytes: s.totals.bytes.Load()}}, "", "  ")
 	s.mu.RUnlock()
 	if err != nil {
 		s.log.Error("cannot encode state", "err", err)

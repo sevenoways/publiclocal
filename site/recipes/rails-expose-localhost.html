@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expose a Rails dev server with a public HTTPS link – PublicLocal</title>
+<meta name="description" content="Share rails server with a public HTTPS URL for webhooks, OAuth and device testing, with config.hosts handled.">
+<link rel="canonical" href="https://publiclocal.app/recipes/rails-expose-localhost">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Expose a Rails dev server with a public HTTPS link">
+<meta property="og:description" content="Share rails server with a public HTTPS URL for webhooks, OAuth and device testing, with config.hosts handled.">
+<meta property="og:url" content="https://publiclocal.app/recipes/rails-expose-localhost">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="https://sevenlytics.com/api/script.js?siteId=6fd9158ea898" defer></script>
+<script src="/analytics.js"></script>
+<script type="application/ld+json">
+[{"@context":"https://schema.org","@type":"HowTo","name":"Expose a Rails dev server with a public HTTPS link","description":"Share rails server with a public HTTPS URL for webhooks, OAuth and device testing, with config.hosts handled.","url":"https://publiclocal.app/recipes/rails-expose-localhost","dateModified":"2026-12-06","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"},"tool":[{"@type":"HowToTool","name":"PublicLocal"}],"step":[{"@type":"HowToStep","name":"Start the tunnel with a local Host header","text":"Rails sees a host it already allows. If you prefer, add config.hosts  to config/environments/development.rb and drop the flag."},{"@type":"HowToStep","name":"Use the link","text":"Paste it as a webhook URL (Stripe, GitHub, Twilio), as an OAuth callback, or open it on a phone. The terminal shows each request and the inspector at localhost:4040 shows bodies and replays webhooks."},{"@type":"HowToStep","name":"Keep forms working","text":"Only if you see origin errors in development. Alternatively leave it on and make sure the public URL is what the browser sees, which it is through the tunnel."},{"@type":"HowToStep","name":"Share safely","text":"GitHub sign-in limits the link to your organisation; --expires closes it on time; --note tells visitors what they are looking at."}]},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does Turbo or Hotwire work through the tunnel?","acceptedAnswer":{"@type":"Answer","text":"Yes; WebSockets and streaming responses pass through as they are."}},{"@type":"Question","name":"Can CI expose a Rails app for preview?","acceptedAnswer":{"@type":"Answer","text":"Yes, the GitHub Action starts the tunnel from a job and outputs the link for a pull request comment."}},{"@type":"Question","name":"Blocked hosts error page","acceptedAnswer":{"@type":"Answer","text":"Add --host-header localhost:3000 or extend config.hosts. The port in the Host header matters for Rails' default list."}},{"@type":"Question","name":"Action Cable does not connect","acceptedAnswer":{"@type":"Answer","text":"Allow the origin: config.action_cable.allowed_request_origins = [/https:\\/\\/.*\\.publiclocal\\.app/]. WebSockets go through the tunnel unchanged."}},{"@type":"Question","name":"Assets load from localhost","acceptedAnswer":{"@type":"Answer","text":"Set config.action_controller.asset_host to nil in development, or build absolute URLs from X-Forwarded-Host."}}]}]
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/ngrok-alternative">vs ngrok</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <p class="crumbs"><a href="/recipes">Recipes</a> › Rails</p>
+  <h1>Expose a Rails dev server with a public HTTPS link</h1>
+  <p class="lead">Rails blocks requests for unknown hosts in development. A PublicLocal link works with one flag and no change to your configuration, and gives you a request inspector with replay for webhook work. <span class="updated">Updated 6 December 2026</span></p>
+  <h2>1. Start the tunnel with a local Host header</h2>
+<pre class="block">publiclocal http --host-header localhost:3000 3000</pre>
+  <p>Rails sees a host it already allows. If you prefer, add <code>config.hosts << /.*\.publiclocal\.app/</code> to <code>config/environments/development.rb</code> and drop the flag.</p>
+  <h2>2. Use the link</h2>
+<pre class="block">https://k7xq2m.publiclocal.app</pre>
+  <p>Paste it as a webhook URL (Stripe, GitHub, Twilio), as an OAuth callback, or open it on a phone. The terminal shows each request and the inspector at <code>localhost:4040</code> shows bodies and replays webhooks.</p>
+  <h2>3. Keep forms working</h2>
+<pre class="block">config.action_controller.forgery_protection_origin_check = false</pre>
+  <p>Only if you see origin errors in development. Alternatively leave it on and make sure the public URL is what the browser sees, which it is through the tunnel.</p>
+  <h2>4. Share safely</h2>
+<pre class="block">publiclocal http --host-header localhost:3000 --allow-github @my-org --expires 2h 3000</pre>
+  <p>GitHub sign-in limits the link to your organisation; <code>--expires</code> closes it on time; <code>--note</code> tells visitors what they are looking at.</p>
+  <h2>When it does not work</h2>
+  <ul><li><strong>Blocked hosts error page.</strong> Add <code>--host-header localhost:3000</code> or extend <code>config.hosts</code>. The port in the Host header matters for Rails' default list.</li><li><strong>Action Cable does not connect.</strong> Allow the origin: <code>config.action_cable.allowed_request_origins = [/https:\/\/.*\.publiclocal\.app/]</code>. WebSockets go through the tunnel unchanged.</li><li><strong>Assets load from localhost.</strong> Set <code>config.action_controller.asset_host</code> to nil in development, or build absolute URLs from <code>X-Forwarded-Host</code>.</li></ul>
+  <h2>Questions</h2>
+  <h3>Does Turbo or Hotwire work through the tunnel?</h3>
+  <p>Yes; WebSockets and streaming responses pass through as they are.</p>
+  <h3>Can CI expose a Rails app for preview?</h3>
+  <p>Yes, the GitHub Action starts the tunnel from a job and outputs the link for a pull request comment.</p>
+  <p>Not installed yet? <code>curl -fsSL https://publiclocal.app/install.sh | sh</code> (or <code>irm https://publiclocal.app/install.ps1 | iex</code> on Windows). Everything above also works on <a href="/docs#self-host">your own server</a>. More: <a href="/recipes">all recipes</a>, <a href="/docs">documentation</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

@@ -32,7 +32,7 @@
   <h1>Documentation</h1>
   <p class="lead">Everything you need to share localhost with PublicLocal, from the first command to running your own server. <span class="updated">Updated 21 November 2026 · v1.5</span></p>
   <nav class="toc" aria-label="On this page">
-    <a href="#ssh">No install (SSH)</a><a href="#install">Install</a><a href="#quick-start">Quick start</a><a href="#requests">Inspector</a><a href="#links">Link options</a><a href="#gate">GitHub sign-in</a><a href="#catch">Webhook inbox</a><a href="#verify">Signature checks</a><a href="#mock">Mocks &amp; bad networks</a><a href="#feedback">Feedback &amp; live view</a><a href="#rules">Users, rules &amp; profiles</a><a href="#domains">Your own domain</a><a href="#vscode">VS Code</a><a href="#action">GitHub Action</a><a href="#share">Share files</a><a href="#login">Sign in</a><a href="#commands">Commands</a><a href="#self-host">Self-host</a><a href="#mcp">MCP</a><a href="#limits">Free server limits</a><a href="#troubleshooting">Troubleshooting</a>
+    <a href="#ssh">No install (SSH)</a><a href="#install">Install</a><a href="#quick-start">Quick start</a><a href="#requests">Inspector</a><a href="#links">Link options</a><a href="#gate">GitHub sign-in</a><a href="#catch">Webhook inbox</a><a href="#verify">Signature checks</a><a href="#mock">Mocks &amp; bad networks</a><a href="#feedback">Feedback &amp; live view</a><a href="#rules">Users, rules &amp; profiles</a><a href="#domains">Your own domain</a><a href="#teams">Teams</a><a href="#notify">Notifications &amp; schedules</a><a href="#udp">UDP</a><a href="#extension">Browser extension</a><a href="#compose">Docker Compose</a><a href="#vscode">VS Code</a><a href="#action">GitHub Action</a><a href="#share">Share files</a><a href="#login">Sign in</a><a href="#commands">Commands</a><a href="#self-host">Self-host</a><a href="#mcp">MCP</a><a href="#limits">Free server limits</a><a href="#troubleshooting">Troubleshooting</a>
   </nav>
 
   <h2 id="install">Install</h2>
@@ -152,6 +152,41 @@ Live view:  https://k7xq2m.publiclocal.app/.publiclocal/live?k=9f2c... (share wi
   <p><strong>Edge rules.</strong> <code>--header "Name: value"</code> adds a header to every request, <code>--rewrite /from=/to</code> changes a path prefix before it reaches your app, and <code>--block /path</code> (or <code>/path/*</code>) answers with 403. All three are applied on your computer, after the server's gates; blocks look at the public path before any rewrite, ignore case, and treat <code>\</code> and <code>;</code> the way lenient servers do. Repeat a flag for more rules.</p>
   <p><strong>Profiles.</strong> Put flag sets in <code>publiclocal.json</code> in your project (commit it for the team) or in <code>profiles.json</code> in the PublicLocal config folder, then <code>--profile NAME</code> stands for all of them. Flags you type after it win, and a port on the command line replaces the profile's. <code>publiclocal profiles</code> lists them with passwords hidden. A project's <code>publiclocal.json</code> may only set link options (password, expiry, notes, rules and the like) and local ports, never <code>--server</code>, <code>--token</code>, <code>--mock</code> or file paths, so a cloned repository cannot redirect your tunnel or publish your files; those go in your own <code>profiles.json</code>. The resolved flags are printed, with secrets hidden, each time a profile is used.</p>
 
+  <h2 id="teams">Teams: links shared with your GitHub organisation</h2>
+<pre class="block"><span class="dim">$</span> publiclocal login --teams                 <span class="dim"># also reads which organisations you belong to</span>
+<span class="dim">$</span> publiclocal http --team acme 3000         <span class="dim"># the link belongs to the team as well as to you</span>
+<span class="dim">$</span> publiclocal links --team acme             <span class="dim"># everyone's team links, with owners</span></pre>
+  <p>Sign in with <code>--teams</code> and PublicLocal also reads the list of GitHub organisations you belong to (the <code>read:org</code> permission; plain <code>login</code> still reads only your public profile). A link made with <code>--team</code> is listed for every member, any member can <code>extend</code> it, and when the owner's client stops, a teammate can take the link back by name with <code>--link</code> so a shared URL survives a laptop going to sleep. Membership is control: anyone in the organisation can take over a team link, so use it for organisations you trust. The organisation list is kept from your last <code>--teams</code> sign-in for a week; a plain <code>login</code> forgets it.</p>
+
+  <h2 id="notify">Notifications and scheduled links</h2>
+<pre class="block"><span class="dim">$</span> publiclocal http --notify https://hooks.slack.com/services/… 3000
+<span class="dim">$</span> publiclocal http --from 09:00 --until 17:00 --note "client demo" 3000</pre>
+  <p><code>--notify</code> posts to a webhook when the link is up, when it gets its first visitor, ten minutes before it expires, and when it goes down. Slack and Discord webhooks get a readable message; any other URL gets JSON with <code>event</code>, <code>link</code> and <code>message</code>. <code>--from</code> waits until a time to open the link and <code>--until</code> closes it on time (<code>17:00</code>, <code>2026-12-24 09:00</code>, or an RFC 3339 time); the server shows the same end time on the link.</p>
+
+  <h2 id="udp">UDP tunnels</h2>
+<pre class="block"><span class="dim">$</span> publiclocal udp 51820                      <span class="dim"># udp://tunnel.example.com:1xxxx</span>
+<span class="dim">$</span> publiclocal udp --remote-port 25565 25565  <span class="dim"># a fixed public port</span></pre>
+  <p>For game servers, WireGuard, DNS and anything else that speaks UDP. Each remote peer gets its own channel through the tunnel, and peers that go quiet for 90 seconds are forgotten. Like TCP tunnels, UDP is for your own server; the free public server is HTTP only. Anything on a UDP port answers whoever sends to it, so do not expose services that reply with more than they receive (DNS, NTP, game query protocols) to the whole internet: they can be used as reflectors. Apps that only speak TLS locally work too: <code>publiclocal http https://localhost:8443</code> connects over HTTPS and accepts the self-signed certificate of a loopback address.</p>
+
+  <h2 id="extension">Browser extension</h2>
+<pre class="block"><span class="dim">$</span> publiclocal agent
+PublicLocal agent listening on http://127.0.0.1:4041
+Token for the browser extension (Settings → Agent token):
+  3f9a…</pre>
+  <p>The extension shares the local site in your current tab in one click. It talks to <code>publiclocal agent</code>, a small service on your computer: run it, paste the token it prints into the extension's settings once, and keep the window open while you share. The popup reads the port from a <code>localhost</code> tab, lets you add a password or a lifetime, and lists your open links with Copy, Open and Stop. The agent accepts loopback connections only, needs the token on every call, answers only browser extensions, and can share only ports on this computer. <a href="https://github.com/sevenoways/publiclocal/tree/main/browser-extension">Install from source</a> in Chrome, Edge, Brave or Firefox.</p>
+
+  <h2 id="compose">Docker Compose sidecar</h2>
+<pre class="block">services:
+  app:
+    build: .
+  publiclocal:
+    image: ghcr.io/sevenoways/publiclocal:latest
+    command: http --quiet app:3000
+    volumes: [publiclocal:/root/.config/publiclocal]
+volumes:
+  publiclocal:</pre>
+  <p>One extra service and <code>docker compose up</code> gives the app a public link; <code>docker compose logs -f publiclocal</code> shows it. The target is the service name and the port inside its container. The volume keeps the same link across restarts. Any client flag goes in <code>command</code>. Full example: <a href="https://github.com/sevenoways/publiclocal/blob/main/docs/docker-compose.md">docs/docker-compose.md</a>.</p>
+
   <h2 id="domains">Links on your own domain</h2>
 <pre class="block"><span class="dim">$</span> publiclocal domains add demo.example.com
 Add these two DNS records for demo.example.com:
@@ -200,11 +235,13 @@ Also at     https://demo.example.com</pre>
   <div class="table-wrap"><table>
     <thead><tr><th>Command</th><th>What it does</th></tr></thead>
     <tbody>
-    <tr><td><code>publiclocal http &lt;port&gt; [port...]</code></td><td>Public HTTPS links for local HTTP servers. Flags: <code>--password</code>, <code>--allow-github</code>, <code>--allow-ip</code>, <code>--domain</code>, <code>--host-header</code>, <code>--header</code>, <code>--rewrite</code>, <code>--block</code>, <code>--profile</code>, <code>--verify</code>, <code>--mock</code>, <code>--latency</code>, <code>--fail</code>, <code>--feedback</code>, <code>--live</code>, <code>--open</code>, <code>--copy</code>, <code>--max-visits</code>, <code>--expires</code>, <code>--note</code>, <code>--cors</code>, <code>--qr</code>, <code>--inspect</code>, <code>--quiet</code>, <code>--new</code>, <code>--link NAME</code>, <code>--subdomain NAME</code> (own server), <code>--server HOST</code>, <code>--token</code>.</td></tr>
+    <tr><td><code>publiclocal http &lt;port&gt; [port...]</code></td><td>Public HTTPS links for local HTTP servers. Flags: <code>--password</code>, <code>--allow-github</code>, <code>--allow-ip</code>, <code>--domain</code>, <code>--host-header</code>, <code>--header</code>, <code>--rewrite</code>, <code>--block</code>, <code>--profile</code>, <code>--team</code>, <code>--notify</code>, <code>--from</code>, <code>--until</code>, <code>--verify</code>, <code>--mock</code>, <code>--latency</code>, <code>--fail</code>, <code>--feedback</code>, <code>--live</code>, <code>--open</code>, <code>--copy</code>, <code>--max-visits</code>, <code>--expires</code>, <code>--note</code>, <code>--cors</code>, <code>--qr</code>, <code>--inspect</code>, <code>--quiet</code>, <code>--new</code>, <code>--link NAME</code>, <code>--subdomain NAME</code> (own server), <code>--server HOST</code>, <code>--token</code>.</td></tr>
     <tr><td><code>publiclocal share &lt;path&gt;</code></td><td>Serve a folder or file from this computer and share it. Same flags as <code>http</code>.</td></tr>
     <tr><td><code>publiclocal catch</code></td><td>A link that answers and records every request (webhook inbox). <code>--status</code>, <code>--body</code>, plus the link flags.</td></tr>
     <tr><td><code>publiclocal replay --to &lt;port&gt;</code></td><td>Send caught requests to your app. <code>--list</code>, <code>--id</code>, <code>--last</code>, <code>--file</code>.</td></tr>
     <tr><td><code>publiclocal tcp &lt;port&gt;</code></td><td>Public TCP port for SSH, databases or game servers. Self-hosted servers only. <code>--remote-port N</code> asks for a fixed port.</td></tr>
+    <tr><td><code>publiclocal udp &lt;port&gt;</code></td><td>Public UDP port for game servers, WireGuard or DNS. Self-hosted servers only.</td></tr>
+    <tr><td><code>publiclocal agent</code></td><td>Local service for the <a href="#extension">browser extension</a>.</td></tr>
     <tr><td><code>publiclocal login</code> / <code>logout</code></td><td>Sign in with GitHub for 7-day links; sign out and revoke the token.</td></tr>
     <tr><td><code>publiclocal links</code></td><td>List your links, whether they are online, and when they expire.</td></tr>
     <tr><td><code>publiclocal extend &lt;link&gt;</code></td><td>Push a link's expiry to 7 days from now (signed in).</td></tr>

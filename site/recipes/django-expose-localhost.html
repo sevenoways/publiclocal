@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expose a Django dev server with a public HTTPS link – PublicLocal</title>
+<meta name="description" content="Share runserver with a public HTTPS URL for webhooks, OAuth callbacks and mobile testing, with ALLOWED_HOSTS and CSRF handled.">
+<link rel="canonical" href="https://publiclocal.app/recipes/django-expose-localhost">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Expose a Django dev server with a public HTTPS link">
+<meta property="og:description" content="Share runserver with a public HTTPS URL for webhooks, OAuth callbacks and mobile testing, with ALLOWED_HOSTS and CSRF handled.">
+<meta property="og:url" content="https://publiclocal.app/recipes/django-expose-localhost">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="https://sevenlytics.com/api/script.js?siteId=6fd9158ea898" defer></script>
+<script src="/analytics.js"></script>
+<script type="application/ld+json">
+[{"@context":"https://schema.org","@type":"HowTo","name":"Expose a Django dev server with a public HTTPS link","description":"Share runserver with a public HTTPS URL for webhooks, OAuth callbacks and mobile testing, with ALLOWED_HOSTS and CSRF handled.","url":"https://publiclocal.app/recipes/django-expose-localhost","dateModified":"2026-12-06","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"},"tool":[{"@type":"HowToTool","name":"PublicLocal"}],"step":[{"@type":"HowToStep","name":"Start the tunnel with a local Host header","text":"Django then sees Host: localhost, which ALLOWED_HOSTS accepts in DEBUG mode. The public name stays available in X-Forwarded-Host."},{"@type":"HowToStep","name":"Allow the origin for forms (CSRF)","text":"Add this to your development settings so POSTs from the public link pass Django's origin check. For your own server use that domain instead. Set SECURE_PROXY_SSL_HEADER = (\"HTTP_X_FORWARDED_PROTO\", \"https\") if your code builds absolute URLs."},{"@type":"HowToStep","name":"Use the link","text":"Open it on your phone, give it to a client, or paste it as the callback URL in Google, GitHub or Auth0 OAuth settings. Add --password or --allow-github @my-org for anything you do not want public."},{"@type":"HowToStep","name":"Watch requests","text":"The terminal shows every request; the inspector at localhost:4040 shows headers and bodies and replays any request. --open opens the link in your browser at once."}]},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does this work with Gunicorn or Daphne?","acceptedAnswer":{"@type":"Answer","text":"Yes, point the tunnel at whatever port they listen on. The Host header flag is only needed when the server checks hosts."}},{"@type":"Question","name":"Can I limit who opens it?","acceptedAnswer":{"@type":"Answer","text":"--password, --allow-ip and --allow-github are enforced by the server before anything reaches Django."}},{"@type":"Question","name":"DisallowedHost error","acceptedAnswer":{"@type":"Answer","text":"You started without --host-header localhost, or DEBUG is off. Add the flag, or add .publiclocal.app to ALLOWED_HOSTS."}},{"@type":"Question","name":"CSRF verification failed on a form","acceptedAnswer":{"@type":"Answer","text":"Add the origin to CSRF_TRUSTED_ORIGINS as above. Django 4+ requires the scheme."}},{"@type":"Question","name":"Static files missing","acceptedAnswer":{"@type":"Answer","text":"runserver serves them only with DEBUG = True; the tunnel does not change that."}}]}]
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/ngrok-alternative">vs ngrok</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <p class="crumbs"><a href="/recipes">Recipes</a> › Django</p>
+  <h1>Expose a Django dev server with a public HTTPS link</h1>
+  <p class="lead">Django's <code>runserver</code> refuses requests for hosts it does not know and blocks form posts from origins it does not trust. Two flags make a PublicLocal link work without touching settings.py. <span class="updated">Updated 6 December 2026</span></p>
+  <h2>1. Start the tunnel with a local Host header</h2>
+<pre class="block">publiclocal http --host-header localhost 8000</pre>
+  <p>Django then sees <code>Host: localhost</code>, which <code>ALLOWED_HOSTS</code> accepts in DEBUG mode. The public name stays available in <code>X-Forwarded-Host</code>.</p>
+  <h2>2. Allow the origin for forms (CSRF)</h2>
+<pre class="block">CSRF_TRUSTED_ORIGINS = [&quot;https://*.publiclocal.app&quot;]</pre>
+  <p>Add this to your development settings so POSTs from the public link pass Django's origin check. For your own server use that domain instead. Set <code>SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")</code> if your code builds absolute URLs.</p>
+  <h2>3. Use the link</h2>
+<pre class="block">https://k7xq2m.publiclocal.app/admin/</pre>
+  <p>Open it on your phone, give it to a client, or paste it as the callback URL in Google, GitHub or Auth0 OAuth settings. Add <code>--password</code> or <code>--allow-github @my-org</code> for anything you do not want public.</p>
+  <h2>4. Watch requests</h2>
+<pre class="block">publiclocal http --host-header localhost --open 8000</pre>
+  <p>The terminal shows every request; the inspector at <code>localhost:4040</code> shows headers and bodies and replays any request. <code>--open</code> opens the link in your browser at once.</p>
+  <h2>When it does not work</h2>
+  <ul><li><strong>DisallowedHost error.</strong> You started without <code>--host-header localhost</code>, or <code>DEBUG</code> is off. Add the flag, or add <code>.publiclocal.app</code> to <code>ALLOWED_HOSTS</code>.</li><li><strong>CSRF verification failed on a form.</strong> Add the origin to <code>CSRF_TRUSTED_ORIGINS</code> as above. Django 4+ requires the scheme.</li><li><strong>Static files missing.</strong> <code>runserver</code> serves them only with <code>DEBUG = True</code>; the tunnel does not change that.</li></ul>
+  <h2>Questions</h2>
+  <h3>Does this work with Gunicorn or Daphne?</h3>
+  <p>Yes, point the tunnel at whatever port they listen on. The Host header flag is only needed when the server checks hosts.</p>
+  <h3>Can I limit who opens it?</h3>
+  <p><code>--password</code>, <code>--allow-ip</code> and <code>--allow-github</code> are enforced by the server before anything reaches Django.</p>
+  <p>Not installed yet? <code>curl -fsSL https://publiclocal.app/install.sh | sh</code> (or <code>irm https://publiclocal.app/install.ps1 | iex</code> on Windows). Everything above also works on <a href="/docs#self-host">your own server</a>. More: <a href="/recipes">all recipes</a>, <a href="/docs">documentation</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

@@ -42,6 +42,7 @@ type pendingLogin struct {
 	confirmed  bool
 	browser    string // hash of the cookie set when the code was accepted
 	token      string // set once the user has signed in
+	teams      bool   // ask GitHub for organisations too
 	login      string
 	err        string
 }
@@ -119,6 +120,8 @@ func (s *Server) loginStart(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusTooManyRequests, "too many login attempts; try again in a minute")
 		return
 	}
+	var in struct{ Teams bool }
+	json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
 	id, secret := newSecret()[:16], newSecret()
 	code := strings.ToUpper(randomName(4, 4) + "-" + randomName(4, 4))
 	s.mu.Lock()
@@ -136,7 +139,7 @@ func (s *Server) loginStart(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusTooManyRequests, "too many logins in progress; try again shortly")
 		return
 	}
-	s.logins[id] = &pendingLogin{code: code, secretHash: hashSecret(secret), ipKey: key, created: now}
+	s.logins[id] = &pendingLogin{code: code, secretHash: hashSecret(secret), ipKey: key, created: now, teams: in.Teams}
 	s.mu.Unlock()
 	writeJSON(w, map[string]string{"id": id, "secret": secret, "code": code, "url": s.baseURL() + "/login?id=" + id})
 }
@@ -190,6 +193,7 @@ func (s *Server) loginConfirm(w http.ResponseWriter, r *http.Request) {
 	nonce := newSecret()
 	p.confirmed = true
 	p.browser = hashSecret(nonce)
+	teams := p.teams
 	s.mu.Unlock()
 
 	http.SetCookie(w, &http.Cookie{
@@ -201,6 +205,9 @@ func (s *Server) loginConfirm(w http.ResponseWriter, r *http.Request) {
 		"redirect_uri": {s.baseURL() + "/auth/callback"},
 		"state":        {id},
 		"allow_signup": {"false"},
+	}
+	if teams {
+		q.Set("scope", "read:org") // to list the organisations the user belongs to
 	}
 	http.Redirect(w, r, s.cfg.GitHubURL+"/login/oauth/authorize?"+q.Encode(), http.StatusSeeOther)
 }
@@ -224,11 +231,21 @@ func (s *Server) loginCallback(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	user, err := s.githubUser(ctx, code)
+	ghToken, err := s.githubToken(ctx, code)
+	var user *githubUser
+	if err == nil {
+		user, err = s.githubUserFor(ctx, ghToken)
+	}
 	if err != nil {
 		s.log.Warn("github login failed", "err", err)
 		loginResult(w, http.StatusBadGateway, "GitHub sign-in failed", "Please try publiclocal login again.")
 		return
+	}
+	var orgs []string
+	if p.teams {
+		if orgs, err = s.githubOrgs(ctx, ghToken); err != nil {
+			s.log.Warn("github organisations", "login", user.Login, "err", err)
+		}
 	}
 	if age := s.cfg.MinGitHubAccountAge; age > 0 && time.Since(user.CreatedAt) < age {
 		s.mu.Lock()
@@ -253,6 +270,13 @@ func (s *Server) loginCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	acct.TokenHash = hashSecret(token) // one active login per account; signing in again replaces it
 	acct.TokenCreated = time.Now()
+	// Organisations are only as fresh as the last sign-in with --teams; a
+	// plain sign-in forgets them, so a removed member loses team rights at
+	// the latest when they next sign in, and after orgsTTL in any case.
+	acct.Orgs, acct.OrgsChecked = nil, time.Time{}
+	if p.teams {
+		acct.Orgs, acct.OrgsChecked = orgs, time.Now()
+	}
 	p.token, p.login = token, user.Login
 	s.saveLocked()
 	s.mu.Unlock()
@@ -327,15 +351,29 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		URL     string    `json:"url"`
 		Expires time.Time `json:"expires,omitzero"`
 		Online  bool      `json:"online"`
+		Owner   string    `json:"owner,omitempty"`
+		Team    string    `json:"team,omitempty"`
 	}
 	out := struct {
-		Login string `json:"login"`
-		Links []link `json:"links"`
+		Login string   `json:"login"`
+		Teams []string `json:"teams,omitempty"`
+		Team  string   `json:"team,omitempty"`
+		Links []link   `json:"links"`
 	}{Login: login, Links: []link{}}
+	team := strings.ToLower(strings.TrimPrefix(r.URL.Query().Get("team"), "@"))
 	s.mu.RLock()
+	if a := s.accounts[login]; a != nil {
+		out.Teams = a.Orgs
+	}
+	if team != "" && !s.inTeam(login, team) {
+		s.mu.RUnlock()
+		apiError(w, http.StatusForbidden, "you are not a member of "+team+", or your sign-in is older than a week (run publiclocal login --teams)")
+		return
+	}
+	out.Team = team
 	for sub, res := range s.reservations {
-		if res.Account == login {
-			out.Links = append(out.Links, link{URL: s.httpURL(sub), Expires: res.Expires, Online: s.hosts[sub] != nil})
+		if (team == "" && res.Account == login) || (team != "" && res.Team == team) {
+			out.Links = append(out.Links, link{URL: s.httpURL(sub), Expires: res.Expires, Online: s.hosts[sub] != nil, Owner: res.Account, Team: res.Team})
 		}
 	}
 	s.mu.RUnlock()
@@ -361,7 +399,7 @@ func (s *Server) extend(w http.ResponseWriter, r *http.Request) {
 	case res == nil || res.expired(time.Now()):
 		apiError(w, http.StatusNotFound, "no such link, or it has already expired")
 		return
-	case res.Account != login:
+	case res.Account != login && !(res.Team != "" && s.inTeam(login, res.Team)):
 		apiError(w, http.StatusForbidden, "this link belongs to another user, or was created before you signed in")
 		return
 	case s.cfg.AccountTunnelAge <= 0 || res.Expires.IsZero():
@@ -435,6 +473,49 @@ func (s *Server) githubToken(ctx context.Context, code string) (string, error) {
 		return "", fmt.Errorf("no access token: %s", tok.Error)
 	}
 	return tok.AccessToken, nil
+}
+
+// githubOrgs lists the organisations a token's user belongs to, lower-cased.
+func (s *Server) githubOrgs(ctx context.Context, token string) ([]string, error) {
+	req, _ := http.NewRequestWithContext(ctx, "GET", s.cfg.GitHubAPIURL+"/user/orgs?per_page=100", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("github /user/orgs: %s", resp.Status)
+	}
+	var list []struct{ Login string }
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&list); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, o := range list {
+		if o.Login != "" {
+			out = append(out, strings.ToLower(o.Login))
+		}
+	}
+	return out, nil
+}
+
+// orgsTTL is how long a sign-in's organisation list counts.
+const orgsTTL = 7 * 24 * time.Hour
+
+// inTeam reports whether an account belongs to an organisation. Callers hold s.mu.
+func (s *Server) inTeam(login, org string) bool {
+	a := s.accounts[login]
+	if a == nil || org == "" || time.Since(a.OrgsChecked) > orgsTTL {
+		return false
+	}
+	for _, o := range a.Orgs {
+		if o == org {
+			return true
+		}
+	}
+	return false
 }
 
 // githubUserFor reads the user a token belongs to. The token is not kept.

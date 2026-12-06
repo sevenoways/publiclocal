@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "PublicLocal: share localhost",
+  "version": "1.6.0",
+  "description": "Share the local site in your current tab as a public HTTPS link, in one click. Open-source ngrok alternative.",
+  "homepage_url": "https://publiclocal.app",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "PublicLocal" },
+  "options_ui": { "page": "options.html", "open_in_tab": false },
+  "permissions": ["activeTab", "storage", "clipboardWrite"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "browser_specific_settings": { "gecko": { "id": "publiclocal@sevenoways.com", "strict_min_version": "109.0" } }
+}

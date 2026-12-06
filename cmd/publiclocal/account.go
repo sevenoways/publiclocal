@@ -132,6 +132,7 @@ func resolveServer(s string) string {
 
 func runLogin(ctx context.Context, args []string) error {
 	fs, srv, useTLS := accountFlags("login")
+	teams := fs.Bool("teams", false, "also read your GitHub organisations, for links shared with a team (--team)")
 	fs.Parse(args)
 	server := resolveServer(*srv)
 	api := newAPI(server, *useTLS)
@@ -141,7 +142,7 @@ func runLogin(ctx context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, "warning: --tls=false sends your login token unencrypted")
 	}
 	var start struct{ ID, Secret, Code string }
-	if err := api.call("POST", "/api/login/start", nil, &start); err != nil {
+	if err := api.call("POST", "/api/login/start", map[string]bool{"teams": *teams}, &start); err != nil {
 		return fmt.Errorf("cannot start login: %w", err)
 	}
 	// Build the page address here rather than trusting one from the server.
@@ -193,6 +194,7 @@ func runLogout(args []string) error {
 
 func runLinks(args []string) error {
 	fs, srv, useTLS := accountFlags("links")
+	team := fs.String("team", "", "show a team's links instead of yours, e.g. acme")
 	fs.Parse(args)
 	api := newAPI(resolveServer(*srv), *useTLS)
 	if api.token == "" {
@@ -200,16 +202,25 @@ func runLinks(args []string) error {
 	}
 	var me struct {
 		Login string
+		Teams []string
 		Links []struct {
 			URL     string
 			Expires time.Time
 			Online  bool
+			Owner   string
 		}
 	}
-	if err := api.call("GET", "/api/me", nil, &me); err != nil {
+	path := "/api/me"
+	if *team != "" {
+		path += "?team=" + url.QueryEscape(strings.TrimPrefix(*team, "@"))
+	}
+	if err := api.call("GET", path, nil, &me); err != nil {
 		return err
 	}
 	fmt.Println("Signed in as", me.Login)
+	if len(me.Teams) > 0 {
+		fmt.Println("Teams:", strings.Join(me.Teams, ", "))
+	}
 	if len(me.Links) == 0 {
 		fmt.Println("No active links.")
 	}
@@ -218,7 +229,11 @@ func runLinks(args []string) error {
 		if l.Online {
 			state = "online"
 		}
-		fmt.Printf("  %-40s %-8s %s\n", l.URL, state, expiryText(l.Expires))
+		owner := ""
+		if *team != "" {
+			owner = "  " + l.Owner
+		}
+		fmt.Printf("  %-40s %-8s %s%s\n", l.URL, state, expiryText(l.Expires), owner)
 	}
 	return nil
 }

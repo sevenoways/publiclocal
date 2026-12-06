@@ -27,6 +27,7 @@ const MaxFrame = 64 << 10
 const (
 	TypeHTTP = "http"
 	TypeTCP  = "tcp"
+	TypeUDP  = "udp"
 )
 
 type Hello struct {
@@ -61,6 +62,9 @@ type TunnelReq struct {
 	// AllowGitHub makes visitors sign in with GitHub; entries are user names,
 	// or "@org" for members of an organisation.
 	AllowGitHub []string `json:"allow_github,omitempty"`
+	// Team shares the link with a GitHub organisation the signed-in user
+	// belongs to: members see it, and can take it back by name or extend it.
+	Team string `json:"team,omitempty"`
 	// Domain attaches the link to a custom name the signed-in user has
 	// verified, e.g. demo.example.com.
 	Domain string `json:"domain,omitempty"`
