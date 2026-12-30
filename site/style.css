@@ -174,8 +174,8 @@ footer .fine { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--
 .prose pre.block { margin: 12px 0 18px; }
 .prose table { font-size: 14.5px; }
 .prose .table-wrap { margin: 12px 0 18px; }
-.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 0 0 8px; font-size: 15px; }
-.toc a { margin-right: 14px; white-space: nowrap; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; margin: 0 0 8px; font-size: 15px; }
+.toc a { white-space: nowrap; }
 .updated { color: var(--muted); font-size: 14px; }
 
 /* Recipe pages */
