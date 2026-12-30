@@ -18,11 +18,13 @@
 <script src="/analytics.js"></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"Article","headline":"PublicLocal vs ngrok: a free, open-source ngrok alternative","description":"How PublicLocal compares with ngrok on licensing, pricing, custom domains, self-hosting and TCP, and how to switch.","url":"https://publiclocal.app/ngrok-alternative","datePublished":"2026-10-30","dateModified":"2026-12-06","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"}},
+{"@type":"Article","headline":"PublicLocal vs ngrok: a free, open-source ngrok alternative","description":"How PublicLocal compares with ngrok on licensing, pricing, custom domains, self-hosting and TCP, and how to switch.","url":"https://publiclocal.app/ngrok-alternative","datePublished":"2026-10-30","dateModified":"2026-12-30","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"}},
 {"@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Is there a free alternative to ngrok?","acceptedAnswer":{"@type":"Answer","text":"Yes. PublicLocal is a free, open-source alternative to ngrok. Run `publiclocal http 3000` to get a public HTTPS link with no account; links last 24 hours, or 7 days with GitHub sign-in. You can also self-host the server on your own domain with no limits."}},
 {"@type":"Question","name":"Can I self-host an ngrok alternative?","acceptedAnswer":{"@type":"Answer","text":"Yes. PublicLocal's server is open source. Point a domain and its wildcard DNS at a small VPS, run `publiclocal server --domain yourdomain.com`, and clients get addresses like https://myapp.yourdomain.com with automatic Let's Encrypt certificates, plus TCP tunnels."}},
-{"@type":"Question","name":"How do I switch from ngrok to PublicLocal?","acceptedAnswer":{"@type":"Answer","text":"Install PublicLocal and replace `ngrok http 3000` with `publiclocal http 3000`. For a fixed subdomain, self-host and use `--subdomain myapp`. For `ngrok tcp 22`, self-host and use `publiclocal tcp 22`."}}
+{"@type":"Question","name":"How do I switch from ngrok to PublicLocal?","acceptedAnswer":{"@type":"Answer","text":"Install PublicLocal and replace `ngrok http 3000` with `publiclocal http 3000`. For a fixed subdomain, self-host and use `--subdomain myapp`. For `ngrok tcp 22`, self-host and use `publiclocal tcp 22`."}},
+{"@type":"Question","name":"Is a tunnel to localhost safe?","acceptedAnswer":{"@type":"Answer","text":"It is as safe as the link's gate. PublicLocal links are always HTTPS, show visitors a warning page first, and can be limited with a password, named users, GitHub accounts, IP ranges, a visit cap or an expiry. Self-host the server and no third party ever sees your traffic."}},
+{"@type":"Question","name":"Tailscale or a tunnel?","acceptedAnswer":{"@type":"Answer","text":"Tailscale is a private network for people you invite. A tunnel is a public HTTPS URL for things you cannot invite: webhooks, OAuth callbacks, clients who install nothing. PublicLocal is a tunnel with the access controls of a private network."}}
 ]}]}
 </script>
 </head>
@@ -36,7 +38,7 @@
 
 <main class="wrap prose">
   <h1>PublicLocal vs ngrok: a free, open-source alternative</h1>
-  <p class="lead">ngrok made "expose localhost" a one-liner, and it is a solid product. PublicLocal does the same job with two differences that matter to a lot of developers: it is fully open source, and you can run the server yourself. <span class="updated">Updated 30 October 2026</span></p>
+  <p class="lead">ngrok made "expose localhost" a one-liner, and it is a solid product. PublicLocal does the same job with two differences that matter to a lot of developers: it is fully open source, and you can run the server yourself. <span class="updated">Updated 30 December 2026</span></p>
 
   <h2>Short version</h2>
   <p><strong>Choose PublicLocal</strong> if you want a free public link without creating an account, an MIT-licensed tool you can read and change, or your own tunnel server on your own domain with no per-seat pricing.</p>
@@ -97,11 +99,22 @@ PUBLICLOCAL_SERVER=tunnel.example.com PUBLICLOCAL_TOKEN=... publiclocal http --s
   <h2>Other alternatives, honestly</h2>
   <p><strong>Cloudflare Tunnel (cloudflared)</strong> is free and robust, but your domain has to be on Cloudflare and traffic runs through their network; the server side is not open source. <strong>frp</strong> is open source and very capable (UDP, P2P, dashboards), with more configuration to write and no automatic HTTPS. <strong>bore</strong> is tiny and open source, TCP only, no HTTPS or subdomains. <strong>localtunnel</strong> is open source but its free server is often overloaded. PublicLocal sits in the middle: ngrok-style HTTPS links and subdomains, open source, one binary, and self-hostable.</p>
 
+  <h2 id="objections">"Isn't this just exposing my private data?"</h2>
+  <p>Every new tunnel tool gets the same three replies, and they are fair questions. Here is how PublicLocal answers them.</p>
+  <h3>Is the link encrypted?</h3>
+  <p>Yes, always. Every PublicLocal link is HTTPS with a real certificate, including links on your own domain. There is no plain-HTTP mode on the public server. Between your machine and the server the tunnel runs over TLS or SSH, so traffic is never readable on the wire.</p>
+  <h3>Who can open my link?</h3>
+  <p>By default, anyone with the URL, exactly like ngrok. Unlike most alternatives, you can narrow that in one flag: <code>--password</code> for a shared secret or <code>name:password</code> pairs for named viewers, <code>--allow-github user,org</code> so only chosen GitHub accounts get in, <code>--allow-ip</code> for an office or VPN range, and <code>--max-visits</code> or <code>--expires</code> so the link closes itself. Visitors see a warning page before the first request, so a random click never hits your dev server unannounced.</p>
+  <h3>Why not just use Tailscale?</h3>
+  <p>Use Tailscale when everyone who needs access is a person you can invite to your network. A tunnel is for the other case: a Stripe webhook, a client who will not install anything, an OAuth callback, a phone on mobile data. Those need a public URL. PublicLocal gives you one that is encrypted, gated and temporary by default, and you can run the server yourself so no third party ever sees the traffic.</p>
+
   <h2>Frequently asked</h2>
   <div class="faq">
     <details open><summary>Is there a free alternative to ngrok?</summary><p>Yes. PublicLocal is a free, open-source alternative. Run <code>publiclocal http 3000</code> to get a public HTTPS link with no account; links last 24 hours, or 7 days with GitHub sign-in. You can also self-host the server on your own domain with no limits.</p></details>
     <details><summary>Can I self-host an ngrok alternative?</summary><p>Yes. PublicLocal's server is open source. Point a domain and its wildcard DNS at a small VPS, run <code>publiclocal server --domain yourdomain.com</code>, and clients get addresses like <code>https://myapp.yourdomain.com</code> with automatic Let's Encrypt certificates, plus TCP tunnels.</p></details>
     <details><summary>How do I switch from ngrok to PublicLocal?</summary><p>Install PublicLocal and replace <code>ngrok http 3000</code> with <code>publiclocal http 3000</code>. For a fixed subdomain, self-host and use <code>--subdomain myapp</code>. For <code>ngrok tcp 22</code>, self-host and use <code>publiclocal tcp 22</code>.</p></details>
+    <details><summary>Is a tunnel to localhost safe?</summary><p>It is as safe as the link's gate. PublicLocal links are always HTTPS, show visitors a warning page first, and can be limited with a password, named users, GitHub accounts, IP ranges, a visit cap or an expiry. Self-host the server and no third party ever sees your traffic.</p></details>
+    <details><summary>Tailscale or a tunnel?</summary><p>Tailscale is a private network for people you invite. A tunnel is a public HTTPS URL for things you cannot invite: webhooks, OAuth callbacks, clients who install nothing. PublicLocal is a tunnel with the access controls of a private network.</p></details>
   </div>
 
   <div class="cta" style="justify-content:flex-start;margin:28px 0 64px"><a class="btn primary" href="/#install">Install PublicLocal</a><a class="btn" href="/docs">Read the docs</a></div>
