@@ -143,7 +143,7 @@ func TestInboxHARAndReplayTarget(t *testing.T) {
 		t.Fatal("inspector replay to a remote address should be refused")
 	}
 
-	har := s.HAR()
+	har := s.HAR(false)
 	b, _ := json.Marshal(har)
 	for _, want := range []string{`"version":"1.2"`, `"url":"https://k.example/hook?a=1"`, `"text":"{\"n\":1}"`, `"status":404`} {
 		if !strings.Contains(string(b), want) {

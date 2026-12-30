@@ -16,6 +16,8 @@ func TestSiteCleanURLs(t *testing.T) {
 	os.MkdirAll(filepath.Join(dir, "recipes"), 0o755)
 	os.WriteFile(filepath.Join(dir, "recipes", "index.html"), []byte("<h1>all recipes</h1>"), 0o644)
 	os.WriteFile(filepath.Join(dir, "recipes", "stripe.html"), []byte("<h1>stripe</h1>"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "verify"), 0o755)
+	os.WriteFile(filepath.Join(dir, "verify", "index.html"), []byte("<h1>checker</h1>"), 0o644)
 	os.WriteFile(filepath.Join(dir, "build.py"), []byte("print(1)"), 0o644)
 	s := New(Config{Domain: "tunnel.test", SiteDir: dir, Logger: slog.New(slog.DiscardHandler)})
 	hs := httptest.NewServer(s)
@@ -34,6 +36,9 @@ func TestSiteCleanURLs(t *testing.T) {
 	}
 	if code, body := get("/recipes"); code != 200 || !strings.Contains(body, "all recipes") {
 		t.Fatalf("/recipes: %d %q", code, body)
+	}
+	if code, body := get("/verify/"); code != 200 || !strings.Contains(body, "checker") {
+		t.Fatalf("/verify/: %d %q", code, body)
 	}
 	if code, body := get("/recipes/stripe"); code != 200 || !strings.Contains(body, "stripe") {
 		t.Fatalf("/recipes/stripe: %d %q", code, body)

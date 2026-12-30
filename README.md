@@ -37,6 +37,9 @@ Share a dev server, test webhooks (Stripe, GitHub, Slack), demo to a client, rea
 - **Edge rules**: `--header "X-Env: staging"`, `--rewrite /api=/v2/api`, `--block /admin/*`
 - **Profiles**: `--profile demo` takes flags from a `publiclocal.json` your team can commit
 - **Request diff** in the inspector: compare two requests line by line
+- **Captures**: export requests from the inspector or `publiclocal replay --out`, send the file to a teammate, who imports it and replays those exact requests; credentials are removed, signatures kept
+- **Link health**: per-port sparkline, error rate and p50/p95 in the inspector; a terminal warning and a `--notify` event when your app starts failing and when it recovers
+- **Webhook signature checker** at [publiclocal.app/verify](https://publiclocal.app/verify): paste a Stripe, GitHub, Slack or Shopify webhook and learn why its signature fails, in your browser
 - **Teams**: `login --teams` then `--team acme` shares a link with your GitHub organisation; members list, extend and take it over
 - **Notifications and schedules**: `--notify` (Slack, Discord, any webhook) for up, first visitor, expiring and down; `--from 09:00 --until 17:00`
 - **UDP tunnels** (`publiclocal udp 51820`) for game servers, WireGuard and DNS, and **HTTPS local targets** (`publiclocal http https://localhost:8443`)

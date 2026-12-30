@@ -84,8 +84,11 @@ func runReplay(args []string) error {
 	id := fs.Int("id", 0, "replay only the request with this number")
 	last := fs.Int("last", 0, "replay only the last N requests")
 	list := fs.Bool("list", false, "list the saved requests instead of sending them")
+	out := fs.String("out", "", "write the selected requests to this file instead of sending them (share it, or import it in the inspector)")
+	keep := fs.Bool("keep-secrets", false, "with --out, keep Authorization, Cookie and API-key headers (removed by default)")
+	force := fs.Bool("force", false, "with --out, overwrite an existing file")
 	fs.Parse(args)
-	if *to == "" && !*list {
+	if *to == "" && !*list && *out == "" {
 		return errors.New("--to is required, e.g. --to 3000")
 	}
 	if _, err := strconv.Atoi(*to); err == nil {
@@ -125,6 +128,32 @@ func runReplay(args []string) error {
 	}
 	if len(reqs) == 0 {
 		return errors.New("no matching requests in " + path)
+	}
+	if *out != "" {
+		mode := os.O_CREATE | os.O_EXCL | os.O_WRONLY
+		if *force {
+			mode = os.O_CREATE | os.O_TRUNC | os.O_WRONLY
+		}
+		f, err := os.OpenFile(*out, mode, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%s exists; add --force to overwrite it", *out)
+		}
+		if err != nil {
+			return err
+		}
+		if err := inspect.WriteCapture(f, reqs, !*keep); err != nil {
+			f.Close()
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		what := "credentials removed"
+		if *keep {
+			what = "credentials kept"
+		}
+		fmt.Printf("Wrote %d request%s to %s (%s). Replay with: publiclocal replay --file %s --to 3000\n", len(reqs), plural(len(reqs)), *out, what, *out)
+		return nil
 	}
 	for _, e := range reqs {
 		if *list {

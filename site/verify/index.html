@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webhook signature checker: Stripe, GitHub, Slack, Shopify – PublicLocal</title>
+<meta name="description" content="Check Stripe, GitHub, Slack and Shopify webhook signatures in your browser and find out why they fail.">
+<link rel="canonical" href="https://publiclocal.app/verify">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Webhook signature checker: Stripe, GitHub, Slack, Shopify">
+<meta property="og:description" content="Check Stripe, GitHub, Slack and Shopify webhook signatures in your browser and find out why they fail.">
+<meta property="og:url" content="https://publiclocal.app/verify">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<style>
+.chk { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin:18px 0 26px }
+.chk label { display:block; font-weight:600; margin:12px 0 4px; font-size:14px } .chk label small { font-weight:400; color:#5b6475 }
+.chk input, .chk textarea { width:100%; font:13px/1.45 ui-monospace,Consolas,monospace; padding:9px 11px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:inherit }
+.chk textarea { min-height:150px; resize:vertical } .chk .row { display:flex; gap:10px; align-items:center } .chk .row input { flex:1 }
+.chk .show { font:inherit; font-size:13px; padding:8px 10px; border:1px solid var(--line); border-radius:9px; background:transparent; color:inherit; cursor:pointer }
+.chk .actions { margin-top:16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap } .chk .note { color:#5b6475; font-size:13px }
+.res { margin-top:18px; padding:14px 16px; border-radius:10px; border:1px solid var(--line); display:none } .res.ok { display:block; border-color:#157a3c; background:rgba(21,122,60,.08) } .res.bad { display:block; border-color:#b42318; background:rgba(180,35,24,.07) }
+.res h3 { margin:0 0 6px; font-size:16px } .res ul { margin:8px 0 0 18px } .res code { word-break:break-all }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"CollectionPage","name":"Webhook signature checker","description":"Check Stripe, GitHub, Slack and Shopify webhook signatures in your browser and find out why they fail.","url":"https://publiclocal.app/verify","dateModified":"2026-12-30"}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/verify">Signature checker</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <h1>Webhook signature checker</h1>
+  <p class="lead">A signature that fails tells you nothing about why. These pages compute it the way each provider does, in your browser, and name the usual cause: wrong secret, parsed body, old timestamp.</p>
+  <p><strong>Nothing leaves your browser.</strong> No analytics load on these pages and no request is made when you check.</p>
+  <ul class="recipes"><li><a href="/verify/stripe">Stripe webhook signature checker</a><br><span class="muted">Paste a Stripe webhook&#x27;s Stripe-Signature header, raw body and signing secret to see whether the signature verifies, and why it does not.</span></li><li><a href="/verify/github">GitHub webhook signature checker</a><br><span class="muted">Paste a GitHub webhook&#x27;s X-Hub-Signature-256 header, raw payload and secret to check the HMAC and find out why it does not match.</span></li><li><a href="/verify/slack">Slack request signature checker</a><br><span class="muted">Paste a Slack request&#x27;s X-Slack-Signature, X-Slack-Request-Timestamp, raw body and signing secret to check the v0 signature.</span></li><li><a href="/verify/shopify">Shopify webhook HMAC checker</a><br><span class="muted">Paste a Shopify webhook&#x27;s X-Shopify-Hmac-Sha256 header, raw body and API secret key to check the HMAC and see why it fails.</span></li></ul>
+  <h2>Or let the tunnel do it</h2>
+<pre class="block"><span class="dim">$</span> publiclocal http --verify stripe:whsec_... 3000</pre>
+  <p>PublicLocal checks every webhook that comes through your public link and marks it in the terminal and the inspector, so a wrong secret and a failing handler are never confused. <a href="/docs#verify">How it works</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

@@ -209,6 +209,7 @@ func runTunnel(ctx context.Context, o *tunnelOpts, locals []string) error {
 	var mu sync.Mutex
 	var links []string
 	var notify *notifier
+	var health healthWatch
 	if *o.notify != "" {
 		if notify, err = newNotifier(*o.notify); err != nil {
 			return err
@@ -291,12 +292,25 @@ func runTunnel(ctx context.Context, o *tunnelOpts, locals []string) error {
 			CaptureBody: captureBytes(inspectURL != ""),
 			OnRequest: func(c client.Captured) {
 				store.Add(c)
-				if notify != nil && !strings.HasPrefix(c.Path, "/.publiclocal/") {
+				if !strings.HasPrefix(c.Path, "/.publiclocal/") {
 					mu.Lock()
 					l := append([]string(nil), links...)
 					mu.Unlock()
+					link := c.Local
 					if c.Tunnel < len(l) {
-						notify.event("first-visitor", l[c.Tunnel], c.Local, "👀 First visitor on "+l[c.Tunnel]+" from "+c.Remote, true)
+						link = l[c.Tunnel]
+					}
+					if notify != nil && c.Tunnel < len(l) {
+						notify.event("first-visitor", link, c.Local, "👀 First visitor on "+link+" from "+c.Remote, true)
+					}
+					if ch, changed := health.observe(c); changed {
+						msg := healthMessage(ch, link, c.Local)
+						fmt.Println(msg)
+						kind := "recovered"
+						if ch.Down {
+							kind = "unhealthy"
+						}
+						notify.event(kind, link, c.Local, msg, false)
 					}
 				}
 				if !*o.quiet {

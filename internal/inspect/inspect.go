@@ -5,7 +5,6 @@
 package inspect
 
 import (
-	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -42,6 +41,7 @@ type Entry struct {
 	Bytes    int64     `json:"bytes"`
 	Local    string    `json:"local"`
 	ReplayOf int       `json:"replay_of,omitempty"`
+	Imported bool      `json:"imported,omitempty"` // loaded from a capture file, not served here
 	Verified string    `json:"verified,omitempty"` // --verify result
 	Note     string    `json:"note,omitempty"`     // mock, simulated failure, added latency
 
@@ -98,21 +98,12 @@ func (s *Store) Close() error {
 
 // LoadInbox reads requests saved by Persist.
 func LoadInbox(path string) ([]*Entry, error) {
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	var out []*Entry
-	for _, line := range bytes.Split(b, []byte("\n")) {
-		if len(bytes.TrimSpace(line)) == 0 {
-			continue
-		}
-		var e Entry
-		if json.Unmarshal(line, &e) == nil {
-			out = append(out, &e)
-		}
-	}
-	return out, nil
+	defer f.Close()
+	return ReadCapture(f)
 }
 
 func NewStore(limit int) *Store {
@@ -198,7 +189,7 @@ func (s *Store) Summary() Summary {
 	seen := map[string]bool{}
 	paths := map[string]int{}
 	for _, e := range s.entries {
-		if e.ReplayOf != 0 {
+		if e.ReplayOf != 0 || e.Imported {
 			continue
 		}
 		sum.Requests++
@@ -333,11 +324,14 @@ func localTarget(addr string) (string, bool) {
 
 // HAR returns the recorded requests as an HTTP Archive (HAR 1.2) document,
 // which browsers' developer tools and many debugging tools can open.
-func (s *Store) HAR() map[string]any {
+func (s *Store) HAR(keepSecrets bool) map[string]any {
 	list := s.List()
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
 	entries := make([]map[string]any, 0, len(list))
 	for _, e := range list {
+		if !keepSecrets {
+			e = Redacted(e)
+		}
 		u := "https://" + e.Host + e.Path
 		query := []map[string]string{}
 		if i := strings.IndexByte(e.Path, '?'); i >= 0 {
@@ -413,7 +407,30 @@ func (s *Store) Handler(links func() []string) http.Handler {
 	})
 	mux.HandleFunc("GET /api/har", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="publiclocal-`+time.Now().Format("20060102-150405")+`.har"`)
-		writeJSON(w, s.HAR())
+		writeJSON(w, s.HAR(r.URL.Query().Get("secrets") == "keep"))
+	})
+	mux.HandleFunc("GET /api/export", func(w http.ResponseWriter, r *http.Request) {
+		var ids []int
+		for part := range strings.SplitSeq(r.URL.Query().Get("ids"), ",") {
+			if n, err := strconv.Atoi(part); err == nil {
+				ids = append(ids, n)
+			}
+		}
+		keep := r.URL.Query().Get("secrets") == "keep"
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Content-Disposition", `attachment; filename="publiclocal-`+time.Now().Format("20060102-150405")+`.jsonl"`)
+		WriteCapture(w, s.Select(ids), !keep)
+	})
+	mux.HandleFunc("POST /api/import", func(w http.ResponseWriter, r *http.Request) {
+		entries, err := ReadCapture(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]int{"imported": s.Import(entries)})
+	})
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, s.Health(time.Now()))
 	})
 	mux.HandleFunc("POST /api/replay/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
@@ -489,7 +506,11 @@ var page = template.Must(template.New("inspect").Parse(`<!doctype html>
   * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; height:100vh; display:flex; flex-direction:column }
   header { display:flex; align-items:center; gap:14px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--card) }
   header b { font-size:15px } header .links { color:var(--muted); font-family:ui-monospace,Consolas,monospace; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-  header .har { color:var(--accent); text-decoration:none; font-weight:600; white-space:nowrap }
+  header .har, header .act { color:var(--accent); text-decoration:none; font-weight:600; white-space:nowrap; background:none; border:0; padding:0; cursor:pointer; font:inherit; font-weight:600 }
+  #health { display:flex; flex-wrap:wrap; gap:8px 24px; padding:6px 16px; border-bottom:1px solid var(--line); background:var(--card); font-size:12.5px; color:var(--muted) }
+  #health:empty { display:none } #health .hl { display:flex; align-items:center; gap:10px } #health b { color:var(--fg); font-family:ui-monospace,Consolas,monospace; font-weight:600 }
+  #health svg { height:22px; width:120px } #health .warn { color:var(--bad); font-weight:600 }
+  .imp { color:var(--muted); font-size:11px }
   .to { font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); width:150px; margin-left:8px }
   header input { margin-left:auto; font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); width:220px }
   main { flex:1; display:grid; grid-template-columns: 420px 1fr; min-height:0 }
@@ -508,7 +529,8 @@ var page = template.Must(template.New("inspect").Parse(`<!doctype html>
   pre.diff .add { background:rgba(21,122,60,.35) } pre.diff .del { background:rgba(180,35,24,.35); text-decoration:line-through } pre.diff .same { opacity:.75 }
 </style></head>
 <body>
-<header><b>PublicLocal inspector</b><span class="links">{{range .Links}}{{.}} {{end}}</span><input id="q" placeholder="filter path or method"><a class="har" href="/api/har?token={{.Token}}" download>Download HAR</a></header>
+<header><b>PublicLocal inspector</b><span class="links">{{range .Links}}{{.}} {{end}}</span><input id="q" placeholder="filter path or method"><button class="act" id="exportall" title="save every request as a capture file you can share or replay">Export</button><button class="act" id="import" title="load a capture file from a teammate">Import</button><input type="file" id="impfile" accept=".jsonl,.json,.ndjson,text/plain" hidden><a class="har" href="/api/har?token={{.Token}}" download>HAR</a></header>
+<div id="health"></div>
 <div class="cmpbar" id="cmpbar">Comparing with <b id="cmpname"></b>: pick the other request in the list. <button id="cmpoff">Cancel</button></div>
 <main id="main">
   <div id="list"><div class="empty">Waiting for requests… send one to your link and it appears here.</div></div>
@@ -525,18 +547,19 @@ var TOKEN={{.Token}};
   function render(){
     var f=q.value.toLowerCase(), rows=items.filter(function(e){return !f||(e.method+' '+e.path).toLowerCase().indexOf(f)>=0});
     if(!rows.length){list.innerHTML='<div class="empty">'+(items.length?'No requests match.':'Waiting for requests… send one to your link and it appears here.')+'</div>';return}
-    list.innerHTML=rows.map(function(e){return '<div class="row'+(sel===e.id?' sel':'')+'" data-id="'+e.id+'"><span class="m">'+esc(e.method)+'</span><span class="p">'+esc(e.path)+(e.replay_of?' <span class="replay">replay of #'+e.replay_of+'</span>':'')+(e.verified?' <span class="replay">'+(e.verified==='valid'?'✓ signed':'✗ '+esc(e.verified))+'</span>':'')+(e.note?' <span class="replay">'+esc(e.note)+'</span>':'')+'</span><span class="'+cls(e.status)+'">'+e.status+'</span><span class="t">'+e.ms+' ms</span></div>'}).join('');
+    list.innerHTML=rows.map(function(e){return '<div class="row'+(sel===e.id?' sel':'')+'" data-id="'+e.id+'"><span class="m">'+esc(e.method)+'</span><span class="p">'+esc(e.path)+(e.imported?' <span class="imp">imported</span>':'')+(e.replay_of?' <span class="replay">replay of #'+e.replay_of+'</span>':'')+(e.verified?' <span class="replay">'+(e.verified==='valid'?'✓ signed':'✗ '+esc(e.verified))+'</span>':'')+(e.note?' <span class="replay">'+esc(e.note)+'</span>':'')+'</span><span class="'+cls(e.status)+'">'+e.status+'</span><span class="t">'+e.ms+' ms</span></div>'}).join('');
   }
   function show(e){
     sel=e.id; main.classList.add('open'); render();
     detail.innerHTML='<button class="quiet back" id="back">← Back</button><h2>'+esc(e.method)+' '+esc(e.path)+'</h2><div class="meta">'+esc(e.host)+' · <span class="'+cls(e.status)+'">'+e.status+'</span> · '+e.ms+' ms · '+e.bytes+' B · from '+esc(e.remote)+' · '+new Date(e.time).toLocaleTimeString()+(e.replay_of?' · replay of #'+e.replay_of:'')+'</div>'
-      +'<button id="replay"'+(e.req_binary?' disabled':'')+'>Replay against localhost</button><input class="to" id="to" value="'+esc(e.local)+'" title="where to send it: a local port or host:port"> <button class="quiet" id="cmp" title="see what changed between this request and another">Compare with…</button>'
+      +'<button id="replay"'+(e.req_binary?' disabled':'')+'>Replay against localhost</button><input class="to" id="to" value="'+esc(e.local)+'" title="where to send it: a local port or host:port"> <button class="quiet" id="cmp" title="see what changed between this request and another">Compare with…</button> <button class="quiet" id="exportone" title="save this request as a file (credentials removed)">Export</button>'
       +'<h3>Request headers</h3><pre>'+esc(hdrs(e.req_header))+'</pre>'
       +(e.req_body?'<h3>Request body'+(e.req_truncated?' (truncated)':'')+'</h3><pre>'+esc(e.req_body)+'</pre>':'')
       +'<h3>Response headers</h3><pre>'+esc(hdrs(e.resp_header))+'</pre>'
       +(e.resp_body?'<h3>Response body'+(e.resp_truncated?' (truncated)':'')+'</h3><pre>'+esc(e.resp_body)+'</pre>':'');
     document.getElementById('replay').onclick=function(){var t=document.getElementById('to').value.trim(); if(/^[0-9]+$/.test(t)) t='127.0.0.1:'+t; fetch('/api/replay/'+e.id+'?to='+encodeURIComponent(t),{method:'POST',headers:{'X-Inspector-Token':TOKEN}}).then(function(r){return r.ok?r.json():r.text().then(function(t){throw new Error(t)})}).then(function(n){load().then(function(){var m=items.filter(function(x){return x.id===n.id})[0];if(m)show(m)})}).catch(function(err){alert(err.message)})};
     var b=document.getElementById('back'); if(b) b.onclick=function(){main.classList.remove('open')};
+    document.getElementById('exportone').onclick=function(){location.href='/api/export?ids='+e.id+'&token='+TOKEN};
     document.getElementById('cmp').onclick=function(){cmpBase=e; document.getElementById('cmpname').textContent='#'+e.id+' '+e.method+' '+e.path; cmpbar.classList.add('on'); main.classList.remove('open')};
   }
   document.getElementById('cmpoff').onclick=function(){cmpBase=null; cmpbar.classList.remove('on')};
@@ -570,8 +593,25 @@ var TOKEN={{.Token}};
   }
   list.addEventListener('click',function(ev){var r=ev.target.closest('.row');if(!r)return;var e=items.filter(function(x){return x.id==r.dataset.id})[0];if(!e)return; if(cmpBase&&cmpBase.id!==e.id){showDiff(cmpBase,e)}else{show(e)}});
   q.addEventListener('input',render);
+  document.getElementById('exportall').onclick=function(){location.href='/api/export?token='+TOKEN};
+  var impfile=document.getElementById('impfile');
+  document.getElementById('import').onclick=function(){impfile.value='';impfile.click()};
+  impfile.onchange=function(){var f=impfile.files[0]; if(!f) return;
+    fetch('/api/import',{method:'POST',headers:{'X-Inspector-Token':TOKEN},body:f}).then(function(r){return r.text().then(function(t){if(!r.ok) throw new Error(t); return JSON.parse(t)})})
+      .then(function(d){load(); alert('Imported '+d.imported+' request'+(d.imported===1?'':'s')+' from '+f.name)}).catch(function(err){alert('Import failed: '+err.message)})};
+  function spark(mins){
+    var max=1; mins.forEach(function(m){if(m.requests>max)max=m.requests});
+    var w=4, out='<svg viewBox="0 0 '+(mins.length*w)+' 22" preserveAspectRatio="none" aria-hidden="true">';
+    mins.forEach(function(m,i){ if(!m.requests) return; var h=Math.max(2,Math.round(20*m.requests/max)), eh=Math.round(h*m.errors/m.requests);
+      out+='<rect x="'+(i*w)+'" y="'+(22-h)+'" width="'+(w-1)+'" height="'+(h-eh)+'" fill="currentColor" opacity=".55"/>';
+      if(eh) out+='<rect x="'+(i*w)+'" y="'+(22-eh)+'" width="'+(w-1)+'" height="'+eh+'" fill="var(--bad)"/>' });
+    return out+'</svg>';
+  }
+  function health(){return fetch('/api/health',{headers:{'X-Inspector-Token':TOKEN}}).then(function(r){return r.json()}).then(function(hs){
+    document.getElementById('health').innerHTML=hs.map(function(h){var rate=h.requests?Math.round(100*h.errors/h.requests):0;
+      return '<div class="hl"><b>'+esc(h.local)+'</b>'+spark(h.minutes)+'<span>'+h.requests+' req · <span class="'+(rate>=20?'warn':'')+'">'+h.errors+' error'+(h.errors===1?'':'s')+(h.requests?' ('+rate+'%)':'')+'</span> · p50 '+h.p50_ms+' ms · p95 '+h.p95_ms+' ms · last min '+h.last_minute.requests+' req</span></div>'}).join('')}).catch(function(){})}
   function load(){return fetch('/api/requests',{headers:{'X-Inspector-Token':TOKEN}}).then(function(r){return r.json()}).then(function(d){items=d;render()}).catch(function(){})}
-  load(); setInterval(load,1000);
+  load(); health(); setInterval(load,1000); setInterval(health,5000);
 })();
 </script>
 </body></html>`))

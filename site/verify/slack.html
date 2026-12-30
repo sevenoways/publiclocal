@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slack request signature checker – PublicLocal</title>
+<meta name="description" content="Paste a Slack request&#x27;s X-Slack-Signature, X-Slack-Request-Timestamp, raw body and signing secret to check the v0 signature.">
+<link rel="canonical" href="https://publiclocal.app/verify/slack">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Slack request signature checker">
+<meta property="og:description" content="Paste a Slack request&#x27;s X-Slack-Signature, X-Slack-Request-Timestamp, raw body and signing secret to check the v0 signature.">
+<meta property="og:url" content="https://publiclocal.app/verify/slack">
+<meta property="og:image" content="https://publiclocal.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<style>
+.chk { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin:18px 0 26px }
+.chk label { display:block; font-weight:600; margin:12px 0 4px; font-size:14px } .chk label small { font-weight:400; color:#5b6475 }
+.chk input, .chk textarea { width:100%; font:13px/1.45 ui-monospace,Consolas,monospace; padding:9px 11px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:inherit }
+.chk textarea { min-height:150px; resize:vertical } .chk .row { display:flex; gap:10px; align-items:center } .chk .row input { flex:1 }
+.chk .show { font:inherit; font-size:13px; padding:8px 10px; border:1px solid var(--line); border-radius:9px; background:transparent; color:inherit; cursor:pointer }
+.chk .actions { margin-top:16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap } .chk .note { color:#5b6475; font-size:13px }
+.res { margin-top:18px; padding:14px 16px; border-radius:10px; border:1px solid var(--line); display:none } .res.ok { display:block; border-color:#157a3c; background:rgba(21,122,60,.08) } .res.bad { display:block; border-color:#b42318; background:rgba(180,35,24,.07) }
+.res h3 { margin:0 0 6px; font-size:16px } .res ul { margin:8px 0 0 18px } .res code { word-break:break-all }
+</style>
+<script type="application/ld+json">
+[{"@context":"https://schema.org","@type":"WebApplication","name":"Slack request signature checker","description":"Paste a Slack request's X-Slack-Signature, X-Slack-Request-Timestamp, raw body and signing secret to check the v0 signature.","url":"https://publiclocal.app/verify/slack","applicationCategory":"DeveloperApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript and WebCrypto","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"dateModified":"2026-12-30","author":{"@type":"Organization","name":"PublicLocal","url":"https://publiclocal.app/"}},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is the Signing Secret the same as the bot token or client secret?","acceptedAnswer":{"@type":"Answer","text":"No. It is on the app's Basic Information page under App Credentials, labelled Signing Secret. Tokens and the client secret never verify a request."}},{"@type":"Question","name":"Slash commands fail but events verify. Why?","acceptedAnswer":{"@type":"Answer","text":"Slash commands and interactive payloads are form-encoded. Your framework may decode them before you see the body. Verify the raw bytes, not the re-encoded form."}}]}]
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2557e8"/><path d="M9 20a7 7 0 0 1 14 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="16" cy="20" r="2.5" fill="#fff"/></svg>PublicLocal</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/docs">Docs</a><a href="/recipes">Recipes</a><a href="/verify">Signature checker</a><a href="https://github.com/sevenoways/publiclocal">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap prose">
+  <p class="crumbs"><a href="/verify">Signature checker</a> › Slack</p>
+  <h1>Slack request signature checker</h1>
+  <p class="lead">Paste the header, the raw body and your secret. The page computes the signature the way Slack does and tells you whether it matches, and if not, what most likely went wrong. <span class="updated">Updated 30 December 2026</span></p>
+  <p><strong>Nothing leaves your browser.</strong> The check runs in your browser with WebCrypto. This page loads no analytics, and no request is made when you check; the <a href="https://github.com/sevenoways/publiclocal/blob/main/scripts/build-verify.py">source</a> is public.</p>
+  <div class="chk">
+    <label for="secret">Signing secret <small>(the app&#x27;s Signing Secret)</small></label><div class="row"><input id="secret" type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore spellcheck="false"><button class="show" id="show" type="button">Show</button></div>
+    <label for="header">X-Slack-Signature header value</label><input id="header" autocomplete="off" spellcheck="false" placeholder="v0=&lt;64 hex characters&gt;">
+    <label for="timestamp">X-Slack-Request-Timestamp header value</label><input id="timestamp" autocomplete="off" spellcheck="false" placeholder="unix seconds">
+    <label for="body">Raw request body <small>(exactly as received, not re-formatted)</small></label><textarea id="body" spellcheck="false"></textarea>
+    <div class="actions"><button class="btn primary" id="check" type="button">Check signature</button><span class="note">Ctrl+Enter also checks.</span></div>
+    <div class="res" id="res" aria-live="polite"></div>
+  </div>
+  <h2>How Slack signs webhooks</h2>
+  <p>Slack sends <code>X-Slack-Signature: v0=&lt;hex&gt;</code> and <code>X-Slack-Request-Timestamp</code>. The signed base string is <code>v0:&lt;timestamp&gt;:&lt;raw body&gt;</code>, and the signature is HMAC-SHA256 of it with your app's Signing Secret, hex encoded. Requests older than five minutes should be rejected.</p>
+  <h2>Check every webhook automatically</h2>
+<pre class="block"><span class="dim">$</span> publiclocal http --verify slack:YOUR_SECRET 3000</pre>
+  <p>PublicLocal gives your local server a public HTTPS link and checks each Slack webhook against your secret as it arrives, marking it ✓ or ✗ in the terminal and the inspector. Add <code>--verify-strict</code> to refuse bad signatures with 401 before they reach your code. Open any request in the inspector and press Replay to send it to your handler again. See the <a href="/docs#verify">docs</a>.</p>
+  <h2>Questions</h2>
+  <h3>Is the Signing Secret the same as the bot token or client secret?</h3>
+  <p>No. It is on the app's Basic Information page under App Credentials, labelled Signing Secret. Tokens and the client secret never verify a request.</p>
+  <h3>Slash commands fail but events verify. Why?</h3>
+  <p>Slash commands and interactive payloads are form-encoded. Your framework may decode them before you see the body. Verify the raw bytes, not the re-encoded form.</p>
+  <p>Other providers: <a href="/verify/stripe">Stripe</a>, <a href="/verify/github">GitHub</a>, <a href="/verify/shopify">Shopify</a>.</p>
+<script>var PROVIDER="slack",NAME="Slack",FORMAT="v0=<64 hex characters>",SECRET_HINT="No. It is on the app's Basic Information page under App Credentials, labelled Signing Secret. Tokens and the client secret never verify a request.";
+(function(){
+  var P=PROVIDER, $=function(id){return document.getElementById(id)};
+  var enc=new TextEncoder();
+  function hex(buf){return Array.from(new Uint8Array(buf)).map(function(b){return ('0'+b.toString(16)).slice(-2)}).join('')}
+  function b64(buf){var s='';new Uint8Array(buf).forEach(function(b){s+=String.fromCharCode(b)});return btoa(s)}
+  function hmac(secret,msg){return crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']).then(function(k){return crypto.subtle.sign('HMAC',k,enc.encode(msg))})}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function same(a,b){if(a.length!==b.length)return false;var r=0;for(var i=0;i<a.length;i++)r|=a.charCodeAt(i)^b.charCodeAt(i);return r===0}
+  // Body variants tried when the exact body does not match, to name the usual cause.
+  function variants(body){return [
+    ['the body exactly as pasted',body],
+    ['the body without its trailing newline',body.replace(/\r?\n$/,'')],
+    ['the body with a trailing newline added',body+'\n'],
+    ['the body with CRLF line endings turned into LF',body.replace(/\r\n/g,'\n')],
+    ['the body with LF line endings turned into CRLF (a textarea cannot hold CRLF, so this is how a CRLF body is tried)',body.replace(/\r?\n/g,'\r\n')],
+    ['the body with surrounding whitespace trimmed',body.trim()]
+  ]}
+  function parseHeader(h){
+    h=(h||'').trim();
+    if(P==='stripe'){var out={ts:'',sigs:[]};h.split(',').forEach(function(p){var kv=p.trim().split('=');if(kv[0]==='t')out.ts=kv[1]||'';if(kv[0]==='v1'&&kv[1])out.sigs.push(kv[1].toLowerCase())});return out}
+    if(P==='github'){var m=/^sha256=([0-9a-f]+)$/i.exec(h);return {sigs:m?[m[1].toLowerCase()]:[]}}
+    if(P==='slack'){var m2=/^v0=([0-9a-f]+)$/i.exec(h);return {sigs:m2?[m2[1].toLowerCase()]:[]}}
+    return {sigs:h?[h]:[]};
+  }
+  function signed(ts,body){ if(P==='stripe')return ts+'.'+body; if(P==='slack')return 'v0:'+ts+':'+body; return body }
+  function encode(buf){return P==='shopify'?b64(buf):hex(buf)}
+  function age(ts){var n=parseInt(ts,10);if(!n)return null;return Math.round(Date.now()/1000-n)}
+  function check(){
+    var secret=$('secret').value, header=$('header').value, body=$('body').value, ts=$('timestamp')?$('timestamp').value.trim():'';
+    var res=$('res'); res.className='res';
+    if(!secret||!header||!body){show(false,'Fill in the secret, the header value and the raw body.',[]);return}
+    var ph=parseHeader(header);
+    if(P==='stripe')ts=ph.ts;
+    if(!ph.sigs.length){show(false,'The header value is not in '+NAME+"'s format.",['Expected '+esc(FORMAT)+'.','Paste the header value only, without the header name.']);return}
+    if((P==='stripe'||P==='slack')&&!ts){show(false,'No timestamp.',[P==='stripe'?'The Stripe-Signature header should contain t=<unix seconds>.':'Paste the X-Slack-Request-Timestamp value.']);return}
+    var vs=variants(body);
+    Promise.all(vs.map(function(v){return hmac(secret,signed(ts,v[1])).then(encode)})).then(function(sigs){
+      var exact=sigs[0], hit=-1;
+      for(var i=0;i<sigs.length&&hit<0;i++){for(var j=0;j<ph.sigs.length;j++){if(same(sigs[i],ph.sigs[j])){hit=i;break}}}
+      var a=age(ts), notes=[];
+      if(hit===0){
+        if(a!==null&&Math.abs(a)>300)notes.push('The timestamp is '+human(a)+' old. '+NAME+' libraries reject anything older than about five minutes, so a replayed or delayed delivery fails even with a correct signature.');
+        else if(a!==null)notes.push('Timestamp age: '+human(a)+'. Within tolerance.');
+        show(true,'The signature verifies with this secret.',notes.concat(['Computed: <code>'+esc(exact)+'</code>']));return;
+      }
+      if(hit>0){show(false,'The signature does not match the body as pasted, but it matches '+vs[hit][0]+'.',['Your code is verifying different bytes from the ones '+NAME+' signed. Pass the raw request body to the check, before any parsing, trimming or re-encoding.','Computed for the pasted body: <code>'+esc(exact)+'</code>','Provided: <code>'+esc(ph.sigs[0])+'</code>']);return}
+      notes.push('Computed: <code>'+esc(exact)+'</code>'); notes.push('Provided: <code>'+esc(ph.sigs[0])+'</code>');
+      notes.push('Wrong secret is the usual cause: '+SECRET_HINT);
+      notes.push('If the secret is right, the body is not the raw bytes '+NAME+' sent. JSON that was parsed and serialised again, pretty-printed, or decoded from form encoding will not match. Copy the body from the inspector or from a raw-body log, not from a parsed object.');
+      if(P==='stripe'&&!/^whsec_/.test(secret))notes.push('Stripe endpoint secrets start with whsec_. This one does not.');
+      if(a!==null&&Math.abs(a)>300)notes.push('The timestamp is also '+human(a)+' old.');
+      show(false,'The signature does not verify.',notes);
+    }).catch(function(e){show(false,'Could not compute the HMAC: '+esc(e.message),['This page needs a browser with WebCrypto, served over HTTPS.'])});
+  }
+  function human(s){s=Math.abs(s);if(s<120)return s+' s';if(s<7200)return Math.round(s/60)+' min';if(s<172800)return Math.round(s/3600)+' h';return Math.round(s/86400)+' days'}
+  function show(ok,title,notes){var r=$('res');r.className='res '+(ok?'ok':'bad');r.innerHTML='<h3>'+(ok?'✓ ':'✗ ')+esc(title)+'</h3>'+(notes.length?'<ul>'+notes.map(function(n){return '<li>'+n+'</li>'}).join('')+'</ul>':'')}
+  $('check').onclick=check;
+  $('show').onclick=function(){var s=$('secret');s.type=s.type==='password'?'text':'password';this.textContent=s.type==='password'?'Show':'Hide'};
+  ['secret','header','body','timestamp'].forEach(function(id){var el=$(id);if(el)el.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key==='Enter')check()})});
+})();
+</script>
+</main>
+
+<footer>
+  <div class="wrap"><div class="fine"><span>© 2026 Sevenoways Innovations · <a href="/">Home</a> · <a href="/terms">Fair use</a> · <a href="mailto:abuse@publiclocal.app">Report abuse</a></span><span><a href="https://github.com/sevenoways/publiclocal">GitHub</a></span></div></div>
+</footer>
+</body>
+</html>

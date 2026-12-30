@@ -13,7 +13,7 @@ major=${v%%.*}; minor=${v#*.}; minor=${minor%%.*}
 # Site: the footer, the docs stamp, structured data and the sitemap.
 sed -i.bak -E "s/Last updated [0-9]+ [A-Za-z]+ [0-9]{4}/Last updated $pretty/" site/index.html
 sed -i.bak -E "s/Updated [0-9]+ [A-Za-z]+ [0-9]{4} · v[0-9.]+/Updated $pretty · v$major.$minor/" site/docs.html
-sed -i.bak -E "s/\"dateModified\":\"[0-9-]+\"/\"dateModified\":\"$today\"/g" site/docs.html site/ngrok-alternative.html site/recipes/*.html 2>/dev/null || true
+sed -i.bak -E "s/\"dateModified\":\"[0-9-]+\"/\"dateModified\":\"$today\"/g" site/docs.html site/ngrok-alternative.html site/recipes/*.html site/verify/*.html 2>/dev/null || true
 sed -i.bak -E "s#<lastmod>[0-9-]+</lastmod>#<lastmod>$today</lastmod>#g" site/sitemap.xml
 # Extension manifests and package managers.
 sed -i.bak -E "s/\"version\": \"[0-9.]+\"/\"version\": \"$v\"/" vscode/package.json browser-extension/manifest.json packaging/scoop/publiclocal.json
