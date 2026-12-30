@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PublicLocal: share localhost",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Share the local site in your current tab as a public HTTPS link, in one click. Open-source ngrok alternative.",
   "homepage_url": "https://publiclocal.app",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
